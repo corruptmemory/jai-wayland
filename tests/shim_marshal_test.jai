@@ -110,5 +110,53 @@ main :: () {
         check_bytes(display.out.out_buf.data, display.out.out_used, expect, "case3 string");
     }
 
+    // ── Case 4: signature "?s" with a null char* — null on the wire (length 0) ──
+    {
+        display.out.out_used = 0;
+        display.conn.next_id  = 100;
+
+        reqs: [1] S.wl_message;
+        reqs[0] = make_message("say_maybe", "?s");
+        iface: S.wl_interface;
+        iface.name = to_c_string("speaker"); iface.version = 1;
+        iface.method_count = 1; iface.methods = reqs.data;
+
+        p: S.Wl_Proxy;
+        p.id = 3; p.interface_ = *iface; p.version = 1; p.display = *display; p.queue = *display.default_queue;
+
+        args: [1] S.wl_argument;
+        args[0].s = null;
+
+        ret := S.wl_proxy_marshal_array_flags(*p, 0, null, 0, 0, args.data);
+        assert(ret == null, "case4 should create no object");
+        // header: id=3, word2=(12<<16)|0 ; payload: len=0
+        expect := u8.[0x03,0,0,0,  0x00,0x00,0x0C,0x00,  0x00,0,0,0];
+        check_bytes(display.out.out_buf.data, display.out.out_used, expect, "case4 null string");
+    }
+
+    // ── Case 5: signature "s" with "" — an empty string, not null (length 1) ──
+    {
+        display.out.out_used = 0;
+        display.conn.next_id  = 100;
+
+        reqs: [1] S.wl_message;
+        reqs[0] = make_message("say", "s");
+        iface: S.wl_interface;
+        iface.name = to_c_string("speaker"); iface.version = 1;
+        iface.method_count = 1; iface.methods = reqs.data;
+
+        p: S.Wl_Proxy;
+        p.id = 3; p.interface_ = *iface; p.version = 1; p.display = *display; p.queue = *display.default_queue;
+
+        args: [1] S.wl_argument;
+        args[0].s = to_c_string("");
+
+        ret := S.wl_proxy_marshal_array_flags(*p, 0, null, 0, 0, args.data);
+        assert(ret == null, "case5 should create no object");
+        // header: id=3, word2=(16<<16)|0 ; payload: len=1, "\0" + 3 pad
+        expect := u8.[0x03,0,0,0,  0x00,0x00,0x10,0x00,  0x01,0,0,0,  0x00,0x00,0x00,0x00];
+        check_bytes(display.out.out_buf.data, display.out.out_used, expect, "case5 empty string");
+    }
+
     print("\nshim_marshal_test: ALL PASS\n");
 }

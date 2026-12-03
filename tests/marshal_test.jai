@@ -26,6 +26,12 @@ Test_String_Args :: struct {
     version: u32;
 }
 
+// Test struct with a nullable string (allow-null="true" in the protocol)
+Test_Nullable_String_Args :: struct {
+    name: string; @nullable
+    version: u32;
+}
+
 // Test struct with Fixed (24.8) type
 Test_Fixed_Args :: struct {
     position: Wayland.Fixed;
@@ -63,6 +69,8 @@ main :: () {
     test_marshal_constructor_with_args();
     test_marshal_oversized_request_poisons_batch();
     test_presentation_feedback_wire_order();
+    test_marshal_nullable_string_empty();
+    test_data_offer_accept_empty_is_null();
     print("\n=== All marshal tests passed ===\n");
 }
 
@@ -182,14 +190,38 @@ test_marshal_string_empty :: () {
     args := Test_String_Args.{name = "", version = 99};
     Wayland.marshal(*batch, object_id = 1, opcode = 0, *args);
 
-    // Empty string: length 0 (4 bytes), no data
-    // header(8) + empty_string(4) + u32(4) = 16
-    assert(batch.out_used == 16);
-    // String length should be 0
-    assert(Wayland.read_u32(batch.out_buf.data + 8) == 0);
-    // Version at offset 12
-    assert(Wayland.read_u32(batch.out_buf.data + 12) == 99);
+    // Empty string: length 1 (the NUL), the NUL and padding
+    // header(8) + empty_string(8) + u32(4) = 20
+    assert(batch.out_used == 20, "out_used = %, want 20", batch.out_used);
+    assert(Wayland.read_u32(batch.out_buf.data + 8) == 1, "an empty string's length is 1 (the NUL)");
+    assert(Wayland.read_u32(batch.out_buf.data + 16) == 99, "version should follow the string at +16");
     print("  PASS: marshal_string_empty\n");
+}
+
+// A member noted @nullable sends "" as null: length 0, no data.
+test_marshal_nullable_string_empty :: () {
+    batch: Wayland.MessageBuilder;
+    args := Test_Nullable_String_Args.{name = "", version = 99};
+    Wayland.marshal(*batch, object_id = 1, opcode = 0, *args);
+
+    // header(8) + null(4) + u32(4) = 16
+    assert(batch.out_used == 16, "out_used = %, want 16", batch.out_used);
+    assert(Wayland.read_u32(batch.out_buf.data + 8) == 0, "a nullable \"\" should be null (length 0)");
+    assert(Wayland.read_u32(batch.out_buf.data + 12) == 99, "version should follow the null at +12");
+    print("  PASS: marshal_nullable_string_empty\n");
+}
+
+// wl_data_offer.accept(serial, mime_type) rejects a drag with a null mime_type;
+// the generated request must send "" as that null.
+test_data_offer_accept_empty_is_null :: () {
+    batch: Wayland.MessageBuilder;
+    offer := Wayland.Wl_Data_Offer.{ id = 5 };
+    Wayland.wl_data_offer_accept(*batch, *offer, 7, "");
+
+    assert(Wayland.read_u32(batch.out_buf.data + 8) == 7, "serial should come first");
+    assert(Wayland.read_u32(batch.out_buf.data + 12) == 0, "accept(\"\") should send a null mime_type, got length %", Wayland.read_u32(batch.out_buf.data + 12));
+    assert(batch.out_used == 16, "out_used = %, want 16", batch.out_used);
+    print("  PASS: data_offer_accept_empty_is_null\n");
 }
 
 test_marshal_constructor_empty :: () {

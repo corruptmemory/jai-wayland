@@ -91,8 +91,12 @@ emit_variable_path :: (si: *Type_Info_Struct) -> string {
     for member: si.members {
         if is_fd_type(member.type)  continue;
         if member.type.type == .STRING {
-            print_to_builder(*sb, "    if args.%.count > 0  _msg_size += 4 + align4(cast(u32)(args.%.count + 1));\n", member.name, member.name);
-            print_to_builder(*sb, "    else  _msg_size += 4;\n");
+            if is_nullable(member) {
+                print_to_builder(*sb, "    if args.%.count > 0  _msg_size += 4 + align4(cast(u32)(args.%.count + 1));\n", member.name, member.name);
+                print_to_builder(*sb, "    else  _msg_size += 4;\n");
+            } else {
+                print_to_builder(*sb, "    _msg_size += 4 + align4(cast(u32)(args.%.count + 1));\n", member.name);
+            }
         } else if member.type.type == .ARRAY {
             print_to_builder(*sb, "    _msg_size += 4 + align4(cast(u32) args.%.count);\n", member.name);
         } else {
@@ -119,7 +123,8 @@ emit_variable_path :: (si: *Type_Info_Struct) -> string {
             continue;
         }
         if member.type.type == .STRING {
-            print_to_builder(*sb, "        _offset += write_string(_buf.data + _offset, args.%);\n", member.name);
+            writer := ifx is_nullable(member) then "write_nullable_string" else "write_string";
+            print_to_builder(*sb, "        _offset += %(_buf.data + _offset, args.%);\n", writer, member.name);
             continue;
         }
         if member.type.type == .ARRAY {
@@ -148,6 +153,14 @@ emit_variable_path :: (si: *Type_Info_Struct) -> string {
     print_to_builder(*sb, "}\n");
 
     return builder_to_string(*sb);
+}
+
+// True when a string MEMBER carries the @nullable note: its protocol argument
+// is allow-null="true", so "" is sent as null (write_nullable_string). Any
+// other string member sends "" as an empty string.
+is_nullable :: (member: Type_Info_Struct_Member) -> bool {
+    for member.notes  if it == "nullable"  return true;
+    return false;
 }
 
 is_fd_type :: (ti: *Type_Info) -> bool {
@@ -243,8 +256,12 @@ emit_constructor_variable_path :: (si: *Type_Info_Struct) -> string {
     for member: si.members {
         if is_fd_type(member.type)  continue;
         if member.type.type == .STRING {
-            print_to_builder(*sb, "    if args.%.count > 0  _msg_size += 4 + align4(cast(u32)(args.%.count + 1));\n", member.name, member.name);
-            print_to_builder(*sb, "    else  _msg_size += 4;\n");
+            if is_nullable(member) {
+                print_to_builder(*sb, "    if args.%.count > 0  _msg_size += 4 + align4(cast(u32)(args.%.count + 1));\n", member.name, member.name);
+                print_to_builder(*sb, "    else  _msg_size += 4;\n");
+            } else {
+                print_to_builder(*sb, "    _msg_size += 4 + align4(cast(u32)(args.%.count + 1));\n", member.name);
+            }
         } else if member.type.type == .ARRAY {
             print_to_builder(*sb, "    _msg_size += 4 + align4(cast(u32) args.%.count);\n", member.name);
         } else {
@@ -271,7 +288,8 @@ emit_constructor_variable_path :: (si: *Type_Info_Struct) -> string {
             continue;
         }
         if member.type.type == .STRING {
-            print_to_builder(*sb, "        _offset += write_string(_buf.data + _offset, args.%);\n", member.name);
+            writer := ifx is_nullable(member) then "write_nullable_string" else "write_string";
+            print_to_builder(*sb, "        _offset += %(_buf.data + _offset, args.%);\n", writer, member.name);
             continue;
         }
         if member.type.type == .ARRAY {

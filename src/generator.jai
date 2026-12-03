@@ -298,7 +298,8 @@ generate_request_args :: (iface: *Interface) -> string {
         print_to_builder(*sb, "% :: struct {\n", struct_name);
         for * arg: req.args {
             if arg.arg_type == .NEW_ID && !new_id_in_args_struct(arg, it_index)  continue;
-            print_to_builder(*sb, "    %: %;\n", sanitize_arg_name(arg.name), arg_type_to_jai_request_struct(arg));
+            note := ifx arg.arg_type == .STRING && arg.allow_null then " @nullable" else "";
+            print_to_builder(*sb, "    %: %;%\n", sanitize_arg_name(arg.name), arg_type_to_jai_request_struct(arg), note);
         }
         print_to_builder(*sb, "}\n\n");
     }
@@ -366,11 +367,6 @@ generate_request :: (iface: *Interface, req: *Message, opcode: int) -> string {
         print_to_builder(*sb, ", %: %", sanitize_arg_name(arg.name), arg_type_to_jai(arg));
     }
 
-    // For untyped new_id (wl_registry.bind): add interface_name, version, new_id
-    if has_untyped_new_id {
-        print_to_builder(*sb, ", interface_name: string, version: u32, new_id: u32");
-    }
-
     print_to_builder(*sb, ")");
 
     // No return type for constructors — caller provides new_id
@@ -381,45 +377,7 @@ generate_request :: (iface: *Interface, req: *Message, opcode: int) -> string {
     // Build the args struct name and field initializers
     args_struct_name := tprint("%_%_Args", type_name, to_jai_type_name(req.name));
 
-    if has_untyped_new_id {
-        // Special case: untyped new_id (wl_registry.bind) requires special wire encoding
-        // Wire format: [name: u32][interface_name: string][version: u32][new_id: u32]
-        print_to_builder(*sb, "    _msg_size: u32 = HEADER_SIZE;\n");
-        // Emit size computation for each regular arg
-        for * arg: req.args {
-            if arg.arg_type == .NEW_ID  continue;
-            if arg.arg_type == .STRING {
-                sname := sanitize_arg_name(arg.name);
-                print_to_builder(*sb, "    if %.count > 0  _msg_size += 4 + align4(cast(u32)(%.count + 1));\n", sname, sname);
-                print_to_builder(*sb, "    else  _msg_size += 4;\n");
-            } else {
-                print_to_builder(*sb, "    _msg_size += 4;\n");
-            }
-        }
-        // Add space for interface_name string + version + new_id
-        print_to_builder(*sb, "    _msg_size += 4 + align4(cast(u32)(interface_name.count + 1));  // interface_name string\n");
-        print_to_builder(*sb, "    _msg_size += 4;  // version\n");
-        print_to_builder(*sb, "    _msg_size += 4;  // new_id\n");
-        print_to_builder(*sb, "    _buf: [MAX_MESSAGE_SIZE] u8;\n");
-        print_to_builder(*sb, "    write_u32(_buf.data, self.id);\n");
-        print_to_builder(*sb, "    _offset: u32 = HEADER_SIZE;\n");
-        // Write regular args
-        for * arg: req.args {
-            if arg.arg_type == .NEW_ID  continue;
-            sname := sanitize_arg_name(arg.name);
-            if arg.arg_type == .STRING {
-                print_to_builder(*sb, "    _offset += write_string(_buf.data + _offset, %);\n", sname);
-            } else {
-                print_to_builder(*sb, "    write_u32(_buf.data + _offset, %); _offset += 4;\n", sname);
-            }
-        }
-        // Write untyped new_id triple: interface_name + version + new_id
-        print_to_builder(*sb, "    _offset += write_string(_buf.data + _offset, interface_name);\n");
-        print_to_builder(*sb, "    write_u32(_buf.data + _offset, version); _offset += 4;\n");
-        print_to_builder(*sb, "    write_u32(_buf.data + _offset, new_id); _offset += 4;\n");
-        print_to_builder(*sb, "    write_u32(_buf.data + 4, cast(u32)(cast(u32) _offset << 16) | cast(u32) %);\n", const_name);
-        print_to_builder(*sb, "    message_queue(batch, _buf.data, _offset);\n");
-    } else if is_constructor {
+    if is_constructor {
         // Typed constructor: use marshal_constructor with caller-provided new_id
         print_to_builder(*sb, "    args := %.{", args_struct_name);
         first := true;

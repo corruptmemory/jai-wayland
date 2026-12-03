@@ -98,7 +98,7 @@ Wl_Data_Offer_Event :: union kind: Wl_Data_Offer_Event_Kind {
 
 Wl_Data_Offer_Accept_Args :: struct {
     serial: u32;
-    mime_type: string;
+    mime_type: string; @nullable
 }
 
 Wl_Data_Offer_Receive_Args :: struct {

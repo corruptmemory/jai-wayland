@@ -21,6 +21,7 @@ main :: () {
     test_write_string();
     test_write_string_padding();
     test_write_string_empty();
+    test_write_nullable_string_empty_is_null();
     test_write_array();
     test_write_array_padding();
 
@@ -165,16 +166,35 @@ test_write_string_padding :: () {
 }
 
 test_write_string_empty :: () {
-    // Empty string: length 0, no data, 4 bytes total
-    buf: [8] u8;
+    // Empty string: length 1 (the NUL), the NUL, three bytes of padding
+    buf: [12] u8;
     memset(buf.data, 0xFF, buf.count);
     written := Wayland.write_string(buf.data, "");
-    assert(written == 4, "write_string(\"\") should return 4");
+    assert(written == 8, "write_string(\"\") should return 8, got %", written);
     length := Wayland.read_u32(buf.data);
-    assert(length == 0, "write_string empty length should be 0");
-    // Byte after the length word should be untouched (still 0xFF)
-    assert(buf[4] == 0xFF, "write_string empty should not write past length");
+    assert(length == 1, "write_string empty length should be 1 (the NUL), got %", length);
+    for 4..7  assert(buf[it] == 0, "write_string empty byte % should be 0, got %", it, buf[it]);
+    assert(buf[8] == 0xFF, "write_string empty should not write past its 8 bytes");
     print("  PASS: write_string_empty\n");
+}
+
+// A nullable argument sends "" as null: length 0 and no data. Any other string
+// is encoded as write_string encodes it.
+test_write_nullable_string_empty_is_null :: () {
+    buf: [8] u8;
+    memset(buf.data, 0xFF, buf.count);
+    written := Wayland.write_nullable_string(buf.data, "");
+    assert(written == 4, "write_nullable_string(\"\") should return 4, got %", written);
+    assert(Wayland.read_u32(buf.data) == 0, "write_nullable_string empty length should be 0 (null)");
+    assert(buf[4] == 0xFF, "write_nullable_string empty should not write past the length");
+
+    plain: [8] u8;
+    nullable: [8] u8;
+    plain_written    := Wayland.write_string(plain.data, "hi");
+    nullable_written := Wayland.write_nullable_string(nullable.data, "hi");
+    assert(nullable_written == plain_written, "\"hi\": % bytes nullable, % plain", nullable_written, plain_written);
+    for 0..plain_written - 1  assert(nullable[it] == plain[it], "\"hi\" byte % differs", it);
+    print("  PASS: write_nullable_string_empty_is_null\n");
 }
 
 test_write_array :: () {
@@ -224,11 +244,17 @@ test_read_string_padding :: () {
 }
 
 test_read_string_empty :: () {
+    // "" arrives either as an empty string (length 1) or as null (length 0).
     buf: [8] u8;
     Wayland.write_string(buf.data, "");
     s, consumed := Wayland.read_string(buf.data);
-    assert(s.count == 0, "read_string empty count should be 0");
-    assert(consumed == 4, "read_string empty consumed should be 4");
+    assert(s.count == 0, "read_string of an empty string: count %", s.count);
+    assert(consumed == 8, "read_string of an empty string consumed %, want 8", consumed);
+
+    Wayland.write_nullable_string(buf.data, "");
+    s, consumed = Wayland.read_string(buf.data);
+    assert(s.count == 0, "read_string of null: count %", s.count);
+    assert(consumed == 4, "read_string of null consumed %, want 4", consumed);
     print("  PASS: read_string_empty\n");
 }
 

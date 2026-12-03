@@ -80,7 +80,7 @@ Xdg_Session_Manager_V1_Destroy_Args :: struct {
 
 Xdg_Session_Manager_V1_Get_Session_Args :: struct {
     reason: u32;
-    session_id: string;
+    session_id: string; @nullable
 }
 
 

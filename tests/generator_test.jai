@@ -333,6 +333,23 @@ test_generate_request_new_id_not_first :: () {
     print("  PASS: test_generate_request_new_id_not_first\n");
 }
 
+// A string argument the protocol marks allow-null="true" carries a @nullable
+// note, which the marshaller reads to send "" as null; any other string does not.
+test_generate_request_args_nullable_string :: () {
+    iface: Interface; iface.name = "wl_data_offer";
+    req: Message; req.name = "accept";
+    mime_type: Arg; mime_type.name = "mime_type"; mime_type.arg_type = .STRING; mime_type.allow_null = true;
+    label: Arg; label.name = "label"; label.arg_type = .STRING;
+    array_add(*req.args, mime_type);
+    array_add(*req.args, label);
+    array_add(*iface.requests, req);
+
+    result := generate_request_args(*iface);
+    assert(contains(result, "    mime_type: string; @nullable\n"), "An allow-null string should carry @nullable, got:\n%", result);
+    assert(contains(result, "    label: string;\n"), "A plain string should carry no note, got:\n%", result);
+    print("  PASS: test_generate_request_args_nullable_string\n");
+}
+
 test_generate_request_destructor :: () {
     iface: Interface; iface.name = "wl_surface";
     req: Message; req.name = "destroy"; req.is_destructor = true;
@@ -565,6 +582,7 @@ main :: () {
     test_generate_request_untyped_new_id();
     test_generate_request_args_new_id_not_first();
     test_generate_request_new_id_not_first();
+    test_generate_request_args_nullable_string();
 
     print("\ninterface components:\n");
     test_generate_interface_struct();

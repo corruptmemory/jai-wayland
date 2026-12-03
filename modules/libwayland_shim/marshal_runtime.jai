@@ -55,9 +55,9 @@ marshal_impl :: (proxy: *Wl_Proxy, opcode: u32, new_iface: *wl_interface, new_ve
                 Way.write_s32(buf.data + off, a.f);
                 off += 4;
             case #char "s";
-                s: string;
-                if a.s != null  s = to_string(a.s);
-                off += Way.write_string(buf.data + off, s);
+                // A null char* is null on the wire; "" is an empty string.
+                if a.s == null  off += Way.write_nullable_string(buf.data + off, "");
+                else            off += Way.write_string(buf.data + off, to_string(a.s));
             case #char "o";
                 oid: u32 = 0;
                 if a.o != null  oid = (cast(*Wl_Proxy) a.o).id;

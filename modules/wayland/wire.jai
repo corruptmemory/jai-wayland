@@ -44,13 +44,11 @@ align4 :: inline (n: u32) -> u32 {
 
 // Write a Wayland string to the wire buffer.
 // Format: u32 length (including NUL) + data + NUL + zero-padding to 4 bytes.
-// Empty string: writes length 0, no data.
+// "" is an empty string, not null: length 1, the NUL and three bytes of
+// padding. Null is length 0, which only an allow-null argument may carry
+// (write_nullable_string).
 // Returns: total bytes written (always 4-byte aligned).
 write_string :: (dst: *u8, s: string) -> u32 {
-    if s.count == 0 {
-        write_u32(dst, 0);
-        return 4;
-    }
     length := cast(u32)(s.count + 1);  // include NUL
     write_u32(dst, length);
     memcpy(dst + 4, s.data, s.count);
@@ -62,6 +60,16 @@ write_string :: (dst: *u8, s: string) -> u32 {
         memset(dst + 4 + length, 0, padded - length);
     }
     return 4 + padded;
+}
+
+// Write an allow-null string argument: "" goes out as null (length 0, no
+// data, 4 bytes); any other string as write_string writes it.
+write_nullable_string :: (dst: *u8, s: string) -> u32 {
+    if s.count == 0 {
+        write_u32(dst, 0);
+        return 4;
+    }
+    return write_string(dst, s);
 }
 
 // Read a Wayland string from the wire buffer.
