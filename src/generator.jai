@@ -277,8 +277,16 @@ generate_events :: (iface: *Interface) -> string {
 
 // ── Request generation ──
 
+// True when ARG, the INDEX-th argument of its request, is a typed new_id that
+// the request's args struct carries as a u32 at its position. A typed new_id
+// that leads the arguments is not in the struct: marshal_constructor writes it
+// straight after the header. An untyped new_id (wl_registry.bind) never is.
+new_id_in_args_struct :: (arg: *Arg, index: int) -> bool {
+    return arg.arg_type == .NEW_ID && arg.interface_name.count > 0 && index > 0;
+}
+
 // Generates request arg structs for all requests of an interface.
-// NEW_ID args are filtered out (typed ones become return values, untyped ones are special).
+// A new_id arg is a field only where new_id_in_args_struct says so.
 // OBJECT args are stored as u32 (just the id) in the struct.
 generate_request_args :: (iface: *Interface) -> string {
     sb := String_Builder.{ allocator = temp };
@@ -288,9 +296,9 @@ generate_request_args :: (iface: *Interface) -> string {
         // Always generate the struct (even if empty — marshal needs it)
         struct_name := tprint("%_%_Args", type_prefix, to_jai_type_name(req.name));
         print_to_builder(*sb, "% :: struct {\n", struct_name);
-        for arg: req.args {
-            if arg.arg_type == .NEW_ID  continue;
-            print_to_builder(*sb, "    %: %;\n", sanitize_arg_name(arg.name), arg_type_to_jai_request_struct(*arg));
+        for * arg: req.args {
+            if arg.arg_type == .NEW_ID && !new_id_in_args_struct(arg, it_index)  continue;
+            print_to_builder(*sb, "    %: %;\n", sanitize_arg_name(arg.name), arg_type_to_jai_request_struct(arg));
         }
         print_to_builder(*sb, "}\n\n");
     }
@@ -299,8 +307,11 @@ generate_request_args :: (iface: *Interface) -> string {
 }
 
 // Generates a typed request function for a single interface request.
-// new_id args with interface_name set become the return type (not a parameter).
-// new_id args without interface_name (wl_registry.bind) become a polymorphic $T parameter.
+// A typed new_id is the caller's `new_id: u32` parameter, right after self. On
+// the wire it goes where the protocol puts it: marshal_constructor writes a
+// leading one straight after the header, and one later in the arguments rides
+// the args struct (new_id_in_args_struct). A request with an untyped new_id
+// (wl_registry.bind) gets no function ("" is returned): registry.jai has it.
 generate_request :: (iface: *Interface, req: *Message, opcode: int) -> string {
     sb := String_Builder.{ allocator = temp };
 
@@ -320,17 +331,17 @@ generate_request :: (iface: *Interface, req: *Message, opcode: int) -> string {
         emit_description_body(*sb, req.description.body);
     }
 
-    // Determine if this is a constructor or untyped new_id
+    // A leading typed new_id makes a constructor (marshal_constructor); a later
+    // one is carried in the args struct.
     is_constructor := false;
+    carries_new_id := false;
     has_untyped_new_id := false;
 
     for * arg: req.args {
         if arg.arg_type == .NEW_ID {
-            if arg.interface_name.count > 0 {
-                is_constructor = true;
-            } else {
-                has_untyped_new_id = true;
-            }
+            if arg.interface_name.count == 0     has_untyped_new_id = true;
+            else if new_id_in_args_struct(arg, it_index)  carries_new_id = true;
+            else                                 is_constructor = true;
         }
     }
 
@@ -345,8 +356,8 @@ generate_request :: (iface: *Interface, req: *Message, opcode: int) -> string {
     // Build parameter list
     print_to_builder(*sb, "% :: (batch: *MessageBuilder, self: *%", func_name, type_name);
 
-    // For typed constructors: add new_id as first param after self
-    if is_constructor {
+    // A typed new_id is the first param after self, wherever the wire puts it
+    if is_constructor || carries_new_id {
         print_to_builder(*sb, ", new_id: u32");
     }
 
@@ -446,15 +457,17 @@ generate_request :: (iface: *Interface, req: *Message, opcode: int) -> string {
         print_to_builder(*sb, "    marshal(batch, self.id, %, *args);\n", const_name);
         print_to_builder(*sb, "    // TODO(Phase 4): destroy_proxy(self);\n");
     } else {
-        // Normal request: marshal
+        // Normal request: marshal (a carried new_id is one of the struct's fields)
         print_to_builder(*sb, "    args := %.{", args_struct_name);
         first := true;
         for * arg: req.args {
-            if arg.arg_type == .NEW_ID  continue;
+            if arg.arg_type == .NEW_ID && !new_id_in_args_struct(arg, it_index)  continue;
             if !first  print_to_builder(*sb, ",");
             first = false;
             sname := sanitize_arg_name(arg.name);
-            if arg.arg_type == .OBJECT {
+            if arg.arg_type == .NEW_ID {
+                print_to_builder(*sb, " % = new_id", sname);
+            } else if arg.arg_type == .OBJECT {
                 print_to_builder(*sb, " % = %.id", sname, sname);
             } else {
                 print_to_builder(*sb, " % = %", sname, sname);

@@ -302,6 +302,37 @@ test_generate_request_constructor :: () {
     print("  PASS: test_generate_request_constructor\n");
 }
 
+// wp_presentation.feedback(surface, callback): the typed new_id is the second
+// argument, so it is written there on the wire, not first.
+presentation_feedback_interface :: () -> Interface {
+    iface: Interface; iface.name = "wp_presentation";
+    req: Message; req.name = "feedback";
+    surface: Arg; surface.name = "surface"; surface.arg_type = .OBJECT; surface.interface_name = "wl_surface";
+    callback: Arg; callback.name = "callback"; callback.arg_type = .NEW_ID; callback.interface_name = "wp_presentation_feedback";
+    array_add(*req.args, surface);
+    array_add(*req.args, callback);
+    array_add(*iface.requests, req);
+    return iface;
+}
+
+test_generate_request_args_new_id_not_first :: () {
+    iface := presentation_feedback_interface();
+    result := generate_request_args(*iface);
+    assert(contains(result, "Wp_Presentation_Feedback_Args :: struct {\n    surface: u32;\n    callback: u32;\n}"),
+           "A typed new_id after the first argument should be a u32 field at its position, got:\n%", result);
+    print("  PASS: test_generate_request_args_new_id_not_first\n");
+}
+
+test_generate_request_new_id_not_first :: () {
+    iface := presentation_feedback_interface();
+    result := generate_request(*iface, *iface.requests[0], 1);
+    assert(contains(result, "new_id: u32, surface: *Wl_Surface"), "The signature should keep new_id after self, got:\n%", result);
+    assert(contains(result, "callback = new_id"), "The args struct should carry the new id, got:\n%", result);
+    assert(contains(result, "marshal(batch, self.id, WP_PRESENTATION_FEEDBACK"), "Missing marshal call, got:\n%", result);
+    assert(!contains(result, "marshal_constructor"), "marshal_constructor would write the new id first, got:\n%", result);
+    print("  PASS: test_generate_request_new_id_not_first\n");
+}
+
 test_generate_request_destructor :: () {
     iface: Interface; iface.name = "wl_surface";
     req: Message; req.name = "destroy"; req.is_destructor = true;
@@ -532,6 +563,8 @@ main :: () {
     test_generate_request_constructor();
     test_generate_request_destructor();
     test_generate_request_untyped_new_id();
+    test_generate_request_args_new_id_not_first();
+    test_generate_request_new_id_not_first();
 
     print("\ninterface components:\n");
     test_generate_interface_struct();

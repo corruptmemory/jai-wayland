@@ -62,7 +62,22 @@ main :: () {
     test_marshal_constructor_empty();
     test_marshal_constructor_with_args();
     test_marshal_oversized_request_poisons_batch();
+    test_presentation_feedback_wire_order();
     print("\n=== All marshal tests passed ===\n");
+}
+
+// wp_presentation.feedback(surface, callback) carries its new id second. The
+// generated request must write the surface first and the new id after it.
+test_presentation_feedback_wire_order :: () {
+    batch: Wayland.MessageBuilder;
+    pres    := Wayland.Wp_Presentation.{ id = 4 };
+    surface := Wayland.Wl_Surface.{ id = 3 };
+    Wayland.wp_presentation_feedback(*batch, *pres, 9, *surface);
+
+    assert(batch.out_used == 16, "header + two u32 args = 16 bytes, got %", batch.out_used);
+    assert(Wayland.read_u32(batch.out_buf.data + 8) == 3, "the surface should come first, got %", Wayland.read_u32(batch.out_buf.data + 8));
+    assert(Wayland.read_u32(batch.out_buf.data + 12) == 9, "the new id should come second, got %", Wayland.read_u32(batch.out_buf.data + 12));
+    print("  PASS: presentation_feedback_wire_order\n");
 }
 
 test_marshal_fixed_args :: () {

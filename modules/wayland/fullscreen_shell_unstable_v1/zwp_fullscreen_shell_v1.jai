@@ -160,6 +160,7 @@ Zwp_Fullscreen_Shell_V1_Present_Surface_For_Mode_Args :: struct {
     surface: u32;
     output: u32;
     framerate: s32;
+    feedback: u32;
 }
 
 
@@ -245,8 +246,8 @@ zwp_fullscreen_shell_v1_present_surface :: (batch: *MessageBuilder, self: *Zwp_F
 // If the surface already has another role, it raises a role protocol
 // error.
 zwp_fullscreen_shell_v1_present_surface_for_mode :: (batch: *MessageBuilder, self: *Zwp_Fullscreen_Shell_V1, new_id: u32, surface: *Wl_Surface, output: *Wl_Output, framerate: s32) {
-    args := Zwp_Fullscreen_Shell_V1_Present_Surface_For_Mode_Args.{ surface = surface.id, output = output.id, framerate = framerate };
-    marshal_constructor(batch, self.id, ZWP_FULLSCREEN_SHELL_V1_PRESENT_SURFACE_FOR_MODE, new_id, *args);
+    args := Zwp_Fullscreen_Shell_V1_Present_Surface_For_Mode_Args.{ surface = surface.id, output = output.id, framerate = framerate, feedback = new_id };
+    marshal(batch, self.id, ZWP_FULLSCREEN_SHELL_V1_PRESENT_SURFACE_FOR_MODE, *args);
 }
 
 ZWP_FULLSCREEN_SHELL_V1_INTERFACE :: Interface_Descriptor.{

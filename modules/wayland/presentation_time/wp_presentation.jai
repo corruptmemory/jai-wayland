@@ -77,6 +77,7 @@ Wp_Presentation_Destroy_Args :: struct {
 
 Wp_Presentation_Feedback_Args :: struct {
     surface: u32;
+    callback: u32;
 }
 
 
@@ -100,8 +101,8 @@ wp_presentation_destroy :: (batch: *MessageBuilder, self: *Wp_Presentation) {
 // For details on what information is returned, see the
 // presentation_feedback interface.
 wp_presentation_feedback :: (batch: *MessageBuilder, self: *Wp_Presentation, new_id: u32, surface: *Wl_Surface) {
-    args := Wp_Presentation_Feedback_Args.{ surface = surface.id };
-    marshal_constructor(batch, self.id, WP_PRESENTATION_FEEDBACK, new_id, *args);
+    args := Wp_Presentation_Feedback_Args.{ surface = surface.id, callback = new_id };
+    marshal(batch, self.id, WP_PRESENTATION_FEEDBACK, *args);
 }
 
 WP_PRESENTATION_INTERFACE :: Interface_Descriptor.{
