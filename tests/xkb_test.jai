@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Jim Powers
 
 #import "Basic";
+#import "String";
 Wayland :: #import,dir "../modules/wayland";
 
 #load "fixtures/xkb_sample_keymap.jai";
@@ -35,12 +36,61 @@ test_symbols_group_form :: () {
     print("  PASS: test_symbols_group_form\n");
 }
 
+test_parse_accepts_sample_keymap :: () {
+    keymap, ok, failure := Wayland.parse_xkb_keymap(SAMPLE_KEYMAP);
+    assert(ok, "the sample keymap was rejected: %", failure);
+    assert(failure == "", "an accepted keymap carries a failure: %", failure);
+    print("  PASS: test_parse_accepts_sample_keymap\n");
+}
+
+// The bytes a desynced fd delivers instead of a keymap (here, the head of a
+// binary file) must be rejected with the first bytes quoted, not parsed into an
+// empty keymap that decodes every key as 0.
+test_parse_rejects_binary_bytes :: () {
+    bytes: [32] u8;
+    memcpy(bytes.data, "AB4H".data, 4);
+    keymap, ok, failure := Wayland.parse_xkb_keymap(string.{ count = bytes.count, data = bytes.data });
+    assert(!ok, "binary bytes parsed as a keymap");
+    assert(contains(failure, "xkb_keycodes"), "the failure should name the missing section: %", failure);
+    assert(contains(failure, "\"AB4H\\x00\\x00"), "the failure should quote the first bytes: %", failure);
+    print("  PASS: test_parse_rejects_binary_bytes\n");
+}
+
+test_parse_rejects_missing_symbols :: () {
+    keymap, ok, failure := Wayland.parse_xkb_keymap("xkb_keymap { xkb_keycodes { <AD01> = 24; }; };");
+    assert(!ok, "a keymap without xkb_symbols was accepted");
+    assert(contains(failure, "xkb_symbols"), "the failure should name the missing section: %", failure);
+    print("  PASS: test_parse_rejects_missing_symbols\n");
+}
+
+test_parse_rejects_keymap_without_keysyms :: () {
+    keymap, ok, failure := Wayland.parse_xkb_keymap("xkb_keymap { xkb_keycodes { <AD01> = 24; }; xkb_symbols { }; };");
+    assert(!ok, "a keymap giving no key a keysym was accepted");
+    assert(contains(failure, "no key"), "the failure should say no key has a keysym: %", failure);
+    print("  PASS: test_parse_rejects_keymap_without_keysyms\n");
+}
+
+test_keymap_text_start_escapes :: () {
+    raw: [3] u8 = .[#char "a", #char "b", 1];
+    quoted := Wayland.keymap_text_start(string.{ count = raw.count, data = raw.data });
+    assert(quoted == "ab\\x01", "a control byte should be escaped: %", quoted);
+
+    long := Wayland.keymap_text_start("abcdefghijklmnopqrst");
+    assert(long == "abcdefghijklmnop...", "text past 16 bytes should be cut with ...: %", long);
+    print("  PASS: test_keymap_text_start_escapes\n");
+}
+
 main :: () {
     print("=== XKB Parser Tests ===\n\n");
 
     test_compact_named_keysyms();
     test_hex_keysyms();
     test_symbols_group_form();
+    test_parse_accepts_sample_keymap();
+    test_parse_rejects_binary_bytes();
+    test_parse_rejects_missing_symbols();
+    test_parse_rejects_keymap_without_keysyms();
+    test_keymap_text_start_escapes();
 
     print("\n=== All XKB tests passed ===\n");
 }

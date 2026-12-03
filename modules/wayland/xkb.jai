@@ -24,9 +24,13 @@ Keycode_Name :: struct {
     xkb_code: s32;
 }
 
-// Parse an xkb keymap string (from mmap'd wl_keyboard.keymap fd)
-// into a lookup table indexed by evdev keycode.
-parse_xkb_keymap :: (text: string) -> Keymap {
+// Parses an xkb keymap string (from a mapped wl_keyboard.keymap fd) into a
+// lookup table indexed by evdev keycode. OK is false unless the text has an
+// xkb_keycodes section, an xkb_symbols section, and at least one key with a
+// keysym; FAILURE (temp storage) then names what is missing and quotes the
+// text's first bytes, which identify a wrong file at once (a keymap starts
+// "xkb_keymap {").
+parse_xkb_keymap :: (text: string) -> keymap: Keymap, ok: bool, failure: string {
     keymap: Keymap;
 
     // Phase 1: parse xkb_keycodes section → name → xkb_number
@@ -34,15 +38,42 @@ parse_xkb_keymap :: (text: string) -> Keymap {
     names.allocator = temp;
 
     keycodes_start := find_section(text, "xkb_keycodes");
+    if keycodes_start >= text.count {
+        return keymap, false, tprint("no xkb_keycodes section; the keymap starts \"%\"", keymap_text_start(text));
+    }
     keycodes_end := find_section_end(text, keycodes_start);
     parse_keycodes_section(text, keycodes_start, keycodes_end, *names);
 
     // Phase 2: parse xkb_symbols section → for each key, look up evdev keycode
     symbols_start := find_section(text, "xkb_symbols");
+    if symbols_start >= text.count {
+        return keymap, false, tprint("no xkb_symbols section; the keymap starts \"%\"", keymap_text_start(text));
+    }
     symbols_end := find_section_end(text, symbols_start);
     parse_symbols_section(text, symbols_start, symbols_end, names, *keymap);
 
-    return keymap;
+    for keymap.entries  if it.count > 0  return keymap, true, "";
+    return keymap, false, tprint("the xkb_symbols section gives no key a keysym; the keymap starts \"%\"", keymap_text_start(text));
+}
+
+// Returns TEXT's first 16 bytes for quoting in an error (temp storage):
+// printable ASCII as is, any other byte as \xNN, and "..." when TEXT is longer.
+keymap_text_start :: (text: string) -> string {
+    HEX :: "0123456789ABCDEF";
+    builder := String_Builder.{ allocator = temp };
+    shown := min(text.count, 16);
+    for i: 0..shown - 1 {
+        b := text.data[i];
+        if b >= 0x20 && b <= 0x7e {
+            append(*builder, b);
+        } else {
+            append(*builder, "\\x");
+            append(*builder, HEX[b >> 4]);
+            append(*builder, HEX[b & 0xF]);
+        }
+    }
+    if text.count > shown  append(*builder, "...");
+    return builder_to_string(*builder,, temp);
 }
 
 // Look up a keysym for a given evdev keycode and level (0=normal, 1=shift).
@@ -60,8 +91,9 @@ keysym_is_ascii :: inline (keysym: u32) -> bool {
 
 // Maps the SIZE-byte keymap a wl_keyboard.keymap event sent in FD and parses
 // it. Does not close FD; the caller does. When OK is false, FAILURE (temp
-// storage) names the cause: an empty keymap, a file shorter than SIZE, or a
-// failed fstat or mmap with its errno.
+// storage) names the cause: an empty keymap, a file shorter than SIZE, a
+// failed fstat or mmap with its errno, or text that is not a keymap (see
+// parse_xkb_keymap).
 parse_keymap_fd :: (fd: Fd, size: u32) -> keymap: Keymap, ok: bool, failure: string {
     if size == 0  return .{}, false, "the keymap is empty (size 0)";
     data, mapped, file_size := mmap_fd_readonly(cast(s32) fd, size);
@@ -76,7 +108,8 @@ parse_keymap_fd :: (fd: Fd, size: u32) -> keymap: Keymap, ok: bool, failure: str
     // Strip null terminator if present
     if text.count > 0 && text.data[text.count - 1] == 0  text.count -= 1;
 
-    return parse_xkb_keymap(text), true, "";
+    keymap, ok, failure := parse_xkb_keymap(text);
+    return keymap, ok, failure;
 }
 
 #scope_file

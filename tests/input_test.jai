@@ -30,6 +30,7 @@ main :: () {
     test_pump_keymap_mmap_failure_is_an_error();
     test_pump_keymap_short_file_is_an_error();
     test_keyboards_info_short_keymap_is_an_error();
+    test_pump_garbage_keymap_is_an_error();
 
     print("\n=== All input tests passed ===\n");
 }
@@ -224,6 +225,39 @@ test_keyboards_info_short_keymap_is_an_error :: () {
     assert(fcntl(received_fd, F_GETFD) == -1, "the keymap fd (%) is still open after get_keyboards_info", received_fd);
 
     print("  PASS: keyboards_info_short_keymap_is_an_error\n");
+}
+
+// A keymap fd of the right size whose bytes are not a keymap (what a desynced fd
+// FIFO delivers: here the head of a binary file) is an error quoting those bytes,
+// and the old keymap stops being used.
+test_pump_garbage_keymap_is_an_error :: () {
+    bytes := NewArray(2656, u8,, temp);
+    memcpy(bytes.data, "AB4H".data, 4);
+    fd := Wayland.memfd_create("input_test_garbage".data, 0);
+    assert(fd >= 0, "memfd_create failed, errno=%", errno());
+    written := write(fd, bytes.data, cast(u64) bytes.count);
+    assert(written == bytes.count, "write to memfd returned %", written);
+
+    kev: Wayland.Wl_Keyboard_Event;
+    kev.kind   = .KEYMAP;
+    kev.keymap = .{ format = cast(u32) Wayland.Wl_Keyboard_Keymap_Format.XKB_V1, fd = cast(Wayland.Fd) fd, size = 2656 };
+
+    WS.wl_keymap_valid = true;
+    rec: Log_Recorder;
+    defer free_log_recorder(*rec);
+    ctx := context;
+    ctx.logger      = record_log;
+    ctx.logger_data = *rec;
+    push_context ctx {
+        WS.wl_handle_keyboard_event(kev);
+    }
+
+    assert(rec.errors.count == 1, "a keymap of garbage should log exactly one error, logged %", rec.errors.count);
+    assert(contains(rec.errors[0], "AB4H"), "the error should quote the keymap's first bytes: %", rec.errors[0]);
+    assert(!WS.wl_keymap_valid, "a keymap of garbage was marked valid");
+    assert(fcntl(fd, F_GETFD) == -1, "the keymap fd (%) is still open after the pump handled it", fd);
+
+    print("  PASS: pump_garbage_keymap_is_an_error\n");
 }
 
 #scope_file
