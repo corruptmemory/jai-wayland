@@ -62,7 +62,7 @@ main :: () {
     // --- Bind wl_shm ---
     shm := Wl_Shm.{ id = allocate_id() };
     wl_registry_bind(*batch, registry(), *shm);
-    wayland_send(*batch, drain=true);
+    wayland_send(*batch);
 
     // --- One-time pool allocation ---
     shm_fd := memfd_create("wayland-shm".data, 0);

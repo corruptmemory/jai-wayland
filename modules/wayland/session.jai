@@ -197,17 +197,8 @@ cache_alloc :: inline (cache: *Id_Cache) -> u32 {
     return cache_alloc(cache, *context.wayland_session.conn);
 }
 
-wayland_send :: (batch: *MessageBuilder, drain: bool = false) -> bool {
-    if !wayland_send(*context.wayland_session.conn, batch)  return false;
-    if drain {
-        recv: ReceiveBuffer;
-        wayland_receive(*context.wayland_session.conn, *recv);
-        msg, size := receive_peek_message(*recv);
-        while msg != null {
-            _, _, msg_size := unpack_header(msg);
-            receive_consume_message(*recv, msg_size);
-            msg, size = receive_peek_message(*recv);
-        }
-    }
-    return true;
+// Sends BATCH on the session's connection. Replies are read only through the
+// session's own receive buffer (`for session()`), never here.
+wayland_send :: inline (batch: *MessageBuilder) -> bool {
+    return wayland_send(*context.wayland_session.conn, batch);
 }
