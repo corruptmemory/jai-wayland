@@ -1,6 +1,8 @@
 # game-bootstrap Combined Backport Implementation Plan
 
 > **For agentic workers:** executed inline with superpowers:executing-plans, task by task; tasks marked **[fresh review]** get a reviewer subagent before their commit. Steps use checkbox (`- [ ]`) syntax for tracking.
+>
+> **Executed and merged 2026-12-03** (master `d09053f`). The checkboxes below were not ticked: the record of each task, its commits and every deviation is the audit's Status section. The source branches named under **Sources** were deleted after the merge, so the `git show <branch>:<path>` commands in the steps no longer resolve; A's tip was `81b02e9` and B's `2cfda49`, unreferenced since and recoverable by hash only until a `git gc` prunes them.
 
 **Goal:** One branch, `backport/game-bootstrap-combined`, that carries game-bootstrap's 2026-11-28 fd fixes into jai-wayland, taking the better version of each from the two earlier attempts and adding what both missed.
 

@@ -1,6 +1,10 @@
 # game-bootstrap → jai-wayland: the combined backport audit
 
 > 2026-12-03, against master `7b4a20d`, for branch `backport/game-bootstrap-combined`.
+> **Merged** the same day: master fast-forwarded to `d09053f` and was pushed. The combined
+> branch and both source branches were deleted after the merge (A's tip `81b02e9`, B's
+> `2cfda49`). Neither source branch was ever pushed, so their commits are unreferenced and
+> can be recovered by hash only until a `git gc` prunes them.
 > Two agents back-ported game-bootstrap's 2026-11-28 Wayland fixes independently:
 > branch A, `worktree-backport-gb-wayland-2` (12 commits, 183 tests in 15 suites, live-checked),
 > and branch B, `backport/game-bootstrap-wtype` (8 commits, 198 tests in 15 suites, no live
@@ -289,7 +293,7 @@ To be filled by the executor.
 
 **Gate (2026-12-03, `6a1ad56`, desktop: RX 7900 GRE):** 16 suites, 229 `PASS:` lines, every suite exit 0, no SKIP (xml 22, generator 41, wire 35, xkb 9, dmabuf 8, registry 5, gpu 5, syncobj 11, pacing 3, gl_picker 1, input 20, session 14, marshal 13, unmarshal 12, compile 11, shim 5 + 3 + 11). `./build.sh - generate` leaves `git status` clean. `compile_only` of all 26 targets and the main build exit 0, with no warnings. `ldd` of the 14 linkage targets shows no `wayland`, `X11`, `xcb`, `libGL`, `GLX`, `EGL`, `gbm` or `vulkan` (`skeletal_animation`'s binary is `build/anim`). `headless_gl`, `headless_vulkan` and `headless_vulkan_dmabuf` exit 0; `headless_cross_gpu` SKIPs (one GPU). After Task 14: `session_test` 16, total 231.
 
-**Cross-model review (codex-cli 0.173, `codex exec -s read-only`; its `review --base` takes no custom instructions):** nine findings, each checked against the code.
+**Cross-model review (codex-cli 0.173, `codex exec -s read-only`; its `review --base` takes no custom instructions):** nine findings, each checked against the code. The run was a focused review, not a review of the whole diff: `exec` is told where the diff is and chooses what to read. Its transcript shows it listed the commits, took `git diff --stat`, diffed `Wayland_Support.jai`, the shim's `queues.jai` and `types.jai` and `CLAUDE.md`, and read the other library files the five questions named, plus `generator.jai`, at HEAD. It opened none of the eleven test files and none of the example, Simp or Vulkan changes. The whole diff, tests included, was read by the final review (a fresh reviewer on `7b4a20d..f17adf5`).
 
 1. `discover_globals()` on a live session consumes every message before its sync, dropping other objects' events with their fds. Only `init_wayland_session` calls it, on a fresh session, so nothing triggered it. **Fixed:** the session overload refuses a session that already has a registry, with one error, before sending or reading. The comment claiming every session reader drains zombies now names discovery as the exception.
 2. Keys captured in the keyboard burst are replayed with the last keymap received during acquisition, so a press and release before a second `keymap` in the same roundtrip decode through the new layout. **Not fixed:** it needs two keymaps inside one acquisition roundtrip with a key between them; it belongs with the Out of scope keymap-change item (decode at press, with the keymap current then).
