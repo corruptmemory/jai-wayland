@@ -1850,28 +1850,43 @@ wl_last_input_serial:         u32;     // most recent key/button serial — set_
 // means no events to buffer (no leak, no gate needed).
 provisional_input_events: [..] Wl_Input_Event;
 
-// Bind the seats' keyboards and parse the keymap. get_seats_info /
-// get_keyboards_info / ... do their own sync roundtrips (via for_expansion);
-// render events that arrive meanwhile go to wl_route_message through the
-// foreign router installed below, so they are not lost. Idempotent.
+// Acquires every seat's keyboard, pointer and touch device and its data device,
+// installs the first keyboard's keymap, and applies each new object's
+// acquisition events (focus, modifiers, keys, repeat info, a pointer enter, the
+// current selection's offer) through wl_route_message, in arrival order per
+// object, as the pump would have. Each acquisition is a sync roundtrip; events
+// for windows and already-acquired objects that arrive meanwhile reach the same
+// router through the session's foreign handler, so none are lost. Runs once:
+// later calls return at once. With no session in the context it logs one
+// error, acquires nothing, and a later call tries again.
 wl_acquire_input :: () {
     if wl_input_acquired  return;
+    // Without a session nothing is acquired and the next call tries again.
+    if !wl_install_foreign_router()  return;
     wl_input_acquired = true;
-    wl_install_foreign_router();
 
+    // Each acquisition drain hands back, as its objects' bursts, the events they
+    // got before its sync (focus, modifiers, a pointer enter, the current
+    // selection's offer). Each burst is replayed before the next drain, which
+    // routes live events of the objects already stored and must not let them
+    // overtake the burst.
+    replayed := 0;
     seats := Wl.get_seats_info();
     wl_keyboards = Wl.get_keyboards_info(seats);
-    wl_pointers  = Wl.get_pointers_info(seats);
-    wl_touches   = Wl.get_touch_info(seats);
     if wl_keyboards.count > 0 {
         // get_keyboards_info parsed the keymap as it arrived (and closed its fd;
-        // a failed parse is logged there). The repeat_info came in the same
-        // burst; it lands where the pump puts a mid-session one.
+        // a failed parse is logged there). It is installed before the burst is
+        // replayed, so a key press in the burst decodes; the burst's repeat_info
+        // reaches the handler a mid-session one does.
         kb := *wl_keyboards[0];
         wl_keymap       = kb.keymap;
         wl_keymap_valid = kb.keymap_valid;
-        if kb.have_repeat_info  wl_set_repeat_info(kb.repeat_rate, kb.repeat_delay);
     }
+    for * wl_keyboards  replayed += wl_replay_burst(*it.burst);
+    wl_pointers = Wl.get_pointers_info(seats);
+    for * wl_pointers  replayed += wl_replay_burst(*it.burst);
+    wl_touches = Wl.get_touch_info(seats);
+    for * wl_touches  replayed += wl_replay_burst(*it.burst);
 
     // Acquire the data device unconditionally (cheap) so it's ready before any
     // drag, regardless of whether enable_drag_and_drop ran first; the manager
@@ -1882,14 +1897,31 @@ wl_acquire_input :: () {
         g, ok := Wl.get_global("wl_data_device_manager");
         if ok  wl_dnd_version = ifx g.version < 3 then g.version else 3;
     }
+    for * wl_data_devices  replayed += wl_replay_burst(*it.burst);
 
     // Serving the clipboard (wl_data_source.send) writes to a pipe whose reader
     // may close early; without this, that write raises SIGPIPE and kills the
     // process. Ignore it process-wide — the write loop handles EPIPE instead.
     signal(SIGPIPE, SIG_IGN);
 
-    log("Wayland_Support: acquired % keyboard(s), % pointer(s), % touch, % data device(s)",
-        wl_keyboards.count, wl_pointers.count, wl_touches.count, wl_data_devices.count);
+    log("Wayland_Support: acquired % keyboard(s), % pointer(s), % touch, % data device(s); replayed % burst event(s)",
+        wl_keyboards.count, wl_pointers.count, wl_touches.count, wl_data_devices.count, replayed);
+}
+
+// Hands each message of burst, in arrival order, to wl_route_message, as if it
+// had just been read; a message no handler takes is logged as an error with its
+// object id and opcode. Frees the burst. Returns how many messages a handler
+// took.
+wl_replay_burst :: (burst: *[..] Wl.Captured_Message) -> replayed: int {
+    replayed := 0;
+    for burst.* {
+        header := Wl.captured_header(it);
+        routed := wl_route_message(*header);
+        if routed  replayed += 1;
+        else       log_error("Wayland_Support: an acquisition event for object % (opcode %) was not routed", it.object_id, it.opcode);
+    }
+    Wl.free_captured_messages(burst);
+    return replayed;
 }
 
 // Drop the events a consumer has finished processing (keeps array capacity).
@@ -2686,12 +2718,14 @@ wl_route_foreign :: (header: *Wl.WaylandMessageHeader) {
 // messages it does not own to the single router instead of dropping them.
 // Idempotent. Called in create_window_wayland (right after session init) and at
 // the top of wl_acquire_input and wl_window_init_gl: the entry points that run
-// drains while windows may be live.
-wl_install_foreign_router :: () {
+// drains while windows may be live. Returns false, with one logged error, when
+// the context has no session.
+wl_install_foreign_router :: () -> bool {
     sess := context.wayland_session;
     if !sess {
         log_error("Wayland_Support: no Wayland session to install the foreign-message router on");
-        return;
+        return false;
     }
     sess.foreign_handler = wl_route_foreign;
+    return true;
 }

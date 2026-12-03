@@ -24,6 +24,7 @@ Socket  :: #import "Socket";
 
 main :: () {
     print("=== Input Tests ===\n\n");
+    sigpipe_at_start = save_sigpipe();
 
     test_release_preserves_start_bit();
     test_keyboards_info_parses_keymap_on_arrival();
@@ -42,6 +43,9 @@ main :: () {
     test_pointers_info_captures_burst();
     test_touch_info_captures_burst();
     test_data_devices_info_captures_offer_events();
+    test_acquire_input_replays_burst();
+    test_acquire_input_replaced_and_cleared_selection();
+    test_acquire_input_without_session_acquires_later();
 
     print("\n=== All input tests passed ===\n");
 }
@@ -641,6 +645,276 @@ test_data_devices_info_captures_offer_events :: () {
     print("  PASS: data_devices_info_captures_offer_events\n");
 }
 
+// wl_acquire_input applies what each new input object got during its
+// acquisition: the keyboard's focus, modifiers, a key press and repeat info;
+// the pointer's enter; the data device's selection offer and its mimes. Each
+// burst is replayed before the next drain, so a modifiers event that arrives
+// live during the pointer drain is the state left at the end. Nothing is
+// pumped: every check rests on wl_acquire_input alone.
+test_acquire_input_replays_burst :: () {
+    fd_baseline := count_open_fds();
+    snap := snapshot_support_globals();
+    defer restore_support_globals(*snap);
+    saved_sigpipe := save_sigpipe();
+    defer restore_sigpipe(*saved_sigpipe);   // wl_acquire_input ignores SIGPIPE process-wide
+    reset_support_input_state();
+
+    sv := make_fake_socket();
+    defer close_fake_socket(*sv);   // early exits; closed explicitly before the fd count below
+    batch_bytes := send_acquire_input_burst(sv[0]);
+
+    sess: Wayland.WaylandSession;
+    setup_acquire_session(*sess, sv[1]);
+    defer array_free(sess.globals);
+
+    // The descriptor number the keymap fd is received on (the lowest free).
+    received_fd := dup(sv[0]);
+    assert(received_fd >= 0, "dup failed, errno=%", errno());
+    close(received_fd);
+
+    rec: Log_Recorder;
+    defer free_log_recorder(*rec);
+    ctx := context;
+    ctx.wayland_session = *sess;
+    ctx.logger          = record_log;
+    ctx.logger_data     = *rec;
+    push_context ctx {
+        // Preload the whole burst, so every later object's events are already
+        // buffered while the earlier drains run.
+        while sess.recv.in_used < batch_bytes {
+            bts := Wayland.wayland_receive(*sess.conn, *sess.recv);
+            assert(bts > 0, "the preload read returned % (errno %) with % of % bytes buffered",
+                   bts, errno(), sess.recv.in_used, batch_bytes);
+        }
+        WS.wl_acquire_input();
+    }
+
+    // The keyboard: keymap installed, then its burst replayed through the router.
+    assert(WS.wl_input_acquired, "wl_acquire_input did not record the acquisition");
+    assert(WS.wl_keyboards.count == 1 && WS.wl_keyboards[0].keyboard.id == ACQ_KEYBOARD_ID,
+           "% keyboard(s) acquired, want one with id %", WS.wl_keyboards.count, ACQ_KEYBOARD_ID);
+    assert(WS.wl_keymap_valid, "the acquired keymap was not installed");
+    assert(WS.wl_keyboard_focused, "the acquisition's keyboard enter was not applied");
+    assert(WS.wl_repeat_rate == 30 && WS.wl_repeat_delay == 400,
+           "the acquisition's repeat_info was not applied: rate=% delay=%", WS.wl_repeat_rate, WS.wl_repeat_delay);
+    assert(WS.wl_mods_depressed == LATER_MODS.mods_depressed
+           && WS.wl_mods_latched == LATER_MODS.mods_latched
+           && WS.wl_mods_locked == LATER_MODS.mods_locked,
+           "the modifier state is depressed=0x% latched=0x% locked=0x%, want the modifiers sent during the pointer drain",
+           formatInt(WS.wl_mods_depressed, base = 16), formatInt(WS.wl_mods_latched, base = 16),
+           formatInt(WS.wl_mods_locked, base = 16));
+
+    // The queued input, in order: the burst's modifiers and key press (decoded
+    // with the burst's Caps Lock, hence Q), the live modifiers from the pointer
+    // drain, the pointer's replayed enter, then the live motion from the data
+    // device drain.
+    events := WS.provisional_input_events;
+    assert(events.count == 5, "the acquisition queued % input event(s), want 5", events.count);
+    assert(events[0].kind == .MODIFIERS && events[0].modifiers.mods_locked == FOCUS_MODS.mods_locked
+           && events[0].modifiers.mods_depressed == FOCUS_MODS.mods_depressed,
+           "event 0 is %, want the burst's modifiers", events[0].kind);
+    assert(events[1].kind == .KEY && events[1].key.keycode == 16 && events[1].key.pressed && events[1].key.keysym == #char "Q",
+           "event 1 is % (keycode %, keysym 0x%), want the press of evdev 16 decoded to Q",
+           events[1].kind, events[1].key.keycode, formatInt(events[1].key.keysym, base = 16));
+    assert(events[2].kind == .MODIFIERS && events[2].modifiers.mods_depressed == LATER_MODS.mods_depressed,
+           "event 2 is %, want the modifiers sent during the pointer drain", events[2].kind);
+    assert(events[3].kind == .POINTER_ENTER && events[3].pointer_enter.x == 10 && events[3].pointer_enter.y == 20,
+           "event 3 is %, want the pointer's enter at (10, 20)", events[3].kind);
+    assert(events[4].kind == .POINTER_MOTION && events[4].pointer_motion.x == 30 && events[4].pointer_motion.y == 40,
+           "event 4 is %, want the motion to (30, 40) sent during the data device drain", events[4].kind);
+    assert(WS.wl_mouse_x == 30 && WS.wl_mouse_y == 40, "the pointer position is (%, %), want (30, 40)", WS.wl_mouse_x, WS.wl_mouse_y);
+    assert(WS.wl_pointers.count == 1 && WS.wl_pointers[0].pointer.id == ACQ_POINTER_ID,
+           "% pointer(s) acquired, want one with id %", WS.wl_pointers.count, ACQ_POINTER_ID);
+    assert(WS.wl_touches.count == 0, "% touch device(s) acquired from a seat without touch", WS.wl_touches.count);
+
+    // The data device: the offer tracked with its best text mime, and adopted.
+    assert(WS.wl_data_devices.count == 1 && WS.wl_data_devices[0].device.id == ACQ_DEVICE_ID,
+           "% data device(s) acquired, want one with id %", WS.wl_data_devices.count, ACQ_DEVICE_ID);
+    assert(WS.wl_data_device_manager.id == ACQ_MGR_ID, "the data device manager is %, want %", WS.wl_data_device_manager.id, ACQ_MGR_ID);
+    assert(WS.wl_dnd_version == 3, "the data device manager version is %, want 3", WS.wl_dnd_version);
+    assert(WS.wl_dnd_offers.count == 1 && WS.wl_dnd_offers[0].id == OFFER_A,
+           "the selection offer was not tracked (% offer(s))", WS.wl_dnd_offers.count);
+    assert(WS.wl_dnd_offers[0].text_mime == "text/plain;charset=utf-8",
+           "the tracked offer's best text mime is \"%\"", WS.wl_dnd_offers[0].text_mime);
+    assert(WS.wl_clipboard_selection_offer == OFFER_A, "the selection offer is %, want %", WS.wl_clipboard_selection_offer, OFFER_A);
+
+    // Every burst was replayed and freed.
+    assert(WS.wl_keyboards[0].burst.count == 0 && WS.wl_pointers[0].burst.count == 0 && WS.wl_data_devices[0].burst.count == 0,
+           "bursts left after acquisition: keyboard %, pointer %, data device %",
+           WS.wl_keyboards[0].burst.count, WS.wl_pointers[0].burst.count, WS.wl_data_devices[0].burst.count);
+    assert(sess.foreign_handler == WS.wl_route_foreign, "the session's foreign handler is not the support router");
+    // Replayed: the keyboard's enter, modifiers, key and repeat_info; the
+    // pointer's enter; the data device's data_offer, two mimes and selection.
+    closing := ifx rec.infos.count then rec.infos[rec.infos.count - 1] else "";
+    assert(contains(closing, "replayed 9 burst event(s)"), "wl_acquire_input's closing line is \"%\"", closing);
+
+    // The requests wl_acquire_input sent, in order, and nothing more.
+    requests: Wayland.ReceiveBuffer;
+    slurp_requests(sv[0], *requests);
+    shapes := request_shapes_in(*requests);
+    expect_request(shapes, 0, REGISTRY_ID, Wayland.WL_REGISTRY_BIND, "the seat bind");
+    expect_request(shapes, 1, 1, Wayland.WL_DISPLAY_SYNC, "the seats sync");
+    expect_request(shapes, 2, ACQ_SEAT_ID, Wayland.WL_SEAT_GET_KEYBOARD, "the keyboard");
+    expect_request(shapes, 3, 1, Wayland.WL_DISPLAY_SYNC, "the keyboards sync");
+    expect_request(shapes, 4, ACQ_SEAT_ID, Wayland.WL_SEAT_GET_POINTER, "the pointer");
+    expect_request(shapes, 5, 1, Wayland.WL_DISPLAY_SYNC, "the pointers sync");
+    expect_request(shapes, 6, REGISTRY_ID, Wayland.WL_REGISTRY_BIND, "the manager bind");
+    expect_request(shapes, 7, ACQ_MGR_ID, Wayland.WL_DATA_DEVICE_MANAGER_GET_DATA_DEVICE, "the data device");
+    expect_request(shapes, 8, 1, Wayland.WL_DISPLAY_SYNC, "the data devices sync");
+    assert(shapes.count == 9, "the client sent % request(s), want exactly 9", shapes.count);
+
+    assert(fcntl(received_fd, F_GETFD) == -1, "the keymap fd (%) is still open after wl_acquire_input", received_fd);
+    assert(sess.recv.in_used == batch_bytes && sess.recv.in_read == sess.recv.in_used,
+           "% byte(s) of the burst remain unread", sess.recv.in_used - sess.recv.in_read);
+    assert(sess.recv.in_fds_read == sess.recv.in_fds_count,
+           "fd FIFO not drained: read % of %", sess.recv.in_fds_read, sess.recv.in_fds_count);
+    assert(!sess.connection_lost, "the fake compositor lost the client connection");
+    close_fake_socket(*sv);
+    assert(rec.errors.count == 0, "wl_acquire_input logged % error(s), first: %",
+           rec.errors.count, ifx rec.errors.count then rec.errors[0] else "");
+    assert(rec.warnings.count == 0, "wl_acquire_input warned % time(s)", rec.warnings.count);
+    assert(count_open_fds() == fd_baseline, "open fds after wl_acquire_input: % -> %", fd_baseline, count_open_fds());
+
+    print("  PASS: acquire_input_replays_burst\n");
+}
+
+// A selection replaced inside the acquisition burst leaves the newer offer
+// current and destroys the older one on the wire; a burst that ends by clearing
+// the selection leaves none, and destroys the offer it held. The seat has no
+// keyboard, pointer or touch, so the data device's is the only acquisition
+// roundtrip after the seat's.
+test_acquire_input_replaced_and_cleared_selection :: () {
+    fd_baseline := count_open_fds();
+    snap := snapshot_support_globals();
+    defer restore_support_globals(*snap);
+    saved_sigpipe := save_sigpipe();
+    defer restore_sigpipe(*saved_sigpipe);
+
+    for clear: bool.[false, true] {
+        reset_support_input_state();
+        sv := make_fake_socket();
+        batch_bytes := send_selection_burst(sv[0], clear);
+
+        sess: Wayland.WaylandSession;
+        sess.conn.socket_fd = sv[1];
+        sess.conn.next_id   = SEL_SEAT_ID;
+        sess.registry       = .{ id = REGISTRY_ID };
+        array_add(*sess.globals, .{ name = 1, interface_name = "wl_seat",                version = 5 });
+        array_add(*sess.globals, .{ name = 2, interface_name = "wl_data_device_manager", version = 3 });
+
+        rec: Log_Recorder;
+        ctx := context;
+        ctx.wayland_session = *sess;
+        ctx.logger          = record_log;
+        ctx.logger_data     = *rec;
+        push_context ctx {
+            while sess.recv.in_used < batch_bytes {
+                bts := Wayland.wayland_receive(*sess.conn, *sess.recv);
+                assert(bts > 0, "the preload read returned % (errno %)", bts, errno());
+            }
+            WS.wl_acquire_input();
+        }
+
+        want_selection := ifx clear then cast(u32) 0 else OFFER_B;
+        assert(WS.wl_clipboard_selection_offer == want_selection,
+               "clear=%: the selection offer is %, want %", clear, WS.wl_clipboard_selection_offer, want_selection);
+        assert(WS.wl_dnd_offers.count == ifx clear then 0 else 1,
+               "clear=%: % offer(s) still tracked", clear, WS.wl_dnd_offers.count);
+        if !clear {
+            assert(WS.wl_dnd_offers[0].id == OFFER_B && WS.wl_dnd_offers[0].text_mime == "UTF8_STRING",
+                   "the tracked offer is % with mime \"%\", want % with UTF8_STRING",
+                   WS.wl_dnd_offers[0].id, WS.wl_dnd_offers[0].text_mime, OFFER_B);
+        }
+
+        requests: Wayland.ReceiveBuffer;
+        slurp_requests(sv[0], *requests);
+        shapes := request_shapes_in(*requests);
+        expect_request(shapes, 0, REGISTRY_ID, Wayland.WL_REGISTRY_BIND, "the seat bind");
+        expect_request(shapes, 1, 1, Wayland.WL_DISPLAY_SYNC, "the seats sync");
+        expect_request(shapes, 2, REGISTRY_ID, Wayland.WL_REGISTRY_BIND, "the manager bind");
+        expect_request(shapes, 3, SEL_MGR_ID, Wayland.WL_DATA_DEVICE_MANAGER_GET_DATA_DEVICE, "the data device");
+        expect_request(shapes, 4, 1, Wayland.WL_DISPLAY_SYNC, "the data devices sync");
+        expect_request(shapes, 5, OFFER_A, Wayland.WL_DATA_OFFER_DESTROY, "the first offer's destroy");
+        assert(shapes.count == 6, "clear=%: the client sent % request(s), want exactly 6", clear, shapes.count);
+        assert(rec.errors.count == 0 && rec.warnings.count == 0, "clear=%: % error(s), % warning(s), first error: %",
+               clear, rec.errors.count, rec.warnings.count, ifx rec.errors.count then rec.errors[0] else "");
+
+        free_log_recorder(*rec);
+        array_free(sess.globals);
+        close_fake_socket(*sv);
+        restore_support_globals(*snap);
+    }
+    assert(count_open_fds() == fd_baseline, "open fds after the two acquisitions: % -> %", fd_baseline, count_open_fds());
+
+    print("  PASS: acquire_input_replaced_and_cleared_selection\n");
+}
+
+// wl_acquire_input with no session: the router install's own diagnostic is the
+// one error, nothing is marked acquired, and a later call that has a session
+// acquires normally: a start that failed must not turn every later call into a
+// no-op.
+test_acquire_input_without_session_acquires_later :: () {
+    fd_baseline := count_open_fds();
+    snap := snapshot_support_globals();
+    defer restore_support_globals(*snap);
+    saved_sigpipe := save_sigpipe();
+    defer restore_sigpipe(*saved_sigpipe);
+    // The tests before this one ran wl_acquire_input; this fails if any left
+    // SIGPIPE's disposition other than the one the process started with.
+    assert(saved_sigpipe.sa_handler == sigpipe_at_start.sa_handler,
+           "SIGPIPE's disposition changed: a test that ran wl_acquire_input did not restore it");
+    reset_support_input_state();
+
+    rec: Log_Recorder;
+    defer free_log_recorder(*rec);
+
+    no_session := context;
+    no_session.wayland_session = null;
+    no_session.logger          = record_log;
+    no_session.logger_data     = *rec;
+    push_context no_session {
+        WS.wl_acquire_input();
+    }
+    assert(rec.errors.count == 1, "wl_acquire_input without a session logged % error(s), want 1", rec.errors.count);
+    assert(contains(rec.errors[0], "no Wayland session to install the foreign-message router"),
+           "the error is not the router install's diagnostic: %", rec.errors[0]);
+    assert(!WS.wl_input_acquired, "a session-less wl_acquire_input left wl_input_acquired set");
+
+    sv := make_fake_socket();
+    defer close_fake_socket(*sv);
+    batch_bytes := send_acquire_input_burst(sv[0]);
+    sess: Wayland.WaylandSession;
+    setup_acquire_session(*sess, sv[1]);
+    defer array_free(sess.globals);
+
+    ctx := context;
+    ctx.wayland_session = *sess;
+    ctx.logger          = record_log;
+    ctx.logger_data     = *rec;
+    push_context ctx {
+        while sess.recv.in_used < batch_bytes {
+            bts := Wayland.wayland_receive(*sess.conn, *sess.recv);
+            assert(bts > 0, "the preload read returned % (errno %)", bts, errno());
+        }
+        WS.wl_acquire_input();
+    }
+
+    assert(WS.wl_input_acquired, "the acquisition after a session-less call did not run");
+    assert(WS.wl_keyboards.count == 1 && WS.wl_keyboard_focused,
+           "the later acquisition produced % keyboard(s) with focus %", WS.wl_keyboards.count, WS.wl_keyboard_focused);
+    assert(WS.wl_data_devices.count == 1 && WS.wl_clipboard_selection_offer == OFFER_A,
+           "the later acquisition produced % data device(s) with selection offer %", WS.wl_data_devices.count, WS.wl_clipboard_selection_offer);
+    assert(sess.recv.in_used == batch_bytes && sess.recv.in_read == sess.recv.in_used,
+           "% byte(s) of the burst remain unread", sess.recv.in_used - sess.recv.in_read);
+    close_fake_socket(*sv);
+    assert(rec.errors.count == 1, "the later acquisition logged % error(s) of its own", rec.errors.count - 1);
+    assert(rec.warnings.count == 0, "the two acquisitions warned % time(s)", rec.warnings.count);
+    assert(count_open_fds() == fd_baseline, "open fds after the two acquisitions: % -> %", fd_baseline, count_open_fds());
+
+    print("  PASS: acquire_input_without_session_acquires_later\n");
+}
+
+
 #scope_file
 
 SURFACE_ID : u32 : 9;
@@ -827,17 +1101,396 @@ keyboards_info_from_fake_compositor :: (format: Wayland.Wl_Keyboard_Keymap_Forma
 Log_Recorder :: struct {
     errors:   [..] string;
     warnings: [..] string;
+    infos:    [..] string;
 }
 
 record_log :: (message: string, data: *void, info: Log_Info) {
     rec := cast(*Log_Recorder) data;
     if info.common_flags & .ERROR         array_add(*rec.errors,   copy_string(message));
     else if info.common_flags & .WARNING  array_add(*rec.warnings, copy_string(message));
+    else                                  array_add(*rec.infos,    copy_string(message));
 }
 
 free_log_recorder :: (rec: *Log_Recorder) {
     for rec.errors    free(it);
     for rec.warnings  free(it);
+    for rec.infos     free(it);
     array_free(rec.errors);
     array_free(rec.warnings);
+    array_free(rec.infos);
+}
+
+// ── wl_acquire_input against a fake compositor ──
+
+REGISTRY_ID : u32 : 2;
+OFFER_A     : u32 : 0xFF000001;
+OFFER_B     : u32 : 0xFF000002;
+
+// The keycodes the keyboard's enter says are held, as the wire carries the
+// array: one uint32 per keycode, in native byte order.
+ENTER_KEYCODES :: u32.[16, 17];
+enter_keys_wire_bytes :: () -> [8] u8 {
+    bytes: [8] u8;
+    for ENTER_KEYCODES  Wayland.write_u32(bytes.data + 4 * it_index, it);
+    return bytes;
+}
+
+// The modifiers the keyboard's burst carries (Caps Lock among them), and the
+// ones the compositor sends while the pointer is being acquired.
+FOCUS_MODS :: Wayland.Wl_Keyboard_Modifiers_Args.{ serial = 9,  mods_depressed = 0x40, mods_latched = 0x80, mods_locked = 0x02, group = 2 };
+LATER_MODS :: Wayland.Wl_Keyboard_Modifiers_Args.{ serial = 12, mods_depressed = 0x04, mods_latched = 0,    mods_locked = 0,    group = 0 };
+
+// The selection offer's mimes, the best last.
+ACQ_MIMES :: string.["text/plain", "text/plain;charset=utf-8"];
+
+// Object ids of the roundtrips wl_acquire_input makes from one seat with a
+// keyboard and a pointer: the seat and its sync, the keyboard and its sync, the
+// pointer and its sync, then the data device manager, the data device and their
+// sync (no touch, so no touch roundtrip).
+ACQ_SEAT_ID        : u32 : 10;
+ACQ_SEATS_SYNC     : u32 : 11;
+ACQ_KEYBOARD_ID    : u32 : 12;
+ACQ_KEYBOARDS_SYNC : u32 : 13;
+ACQ_POINTER_ID     : u32 : 14;
+ACQ_POINTERS_SYNC  : u32 : 15;
+ACQ_MGR_ID         : u32 : 16;
+ACQ_DEVICE_ID      : u32 : 17;
+ACQ_DEVICES_SYNC   : u32 : 18;
+
+// The same for a seat with no keyboard, pointer or touch.
+SEL_SEAT_ID      : u32 : 10;
+SEL_SEATS_SYNC   : u32 : 11;
+SEL_MGR_ID       : u32 : 12;
+SEL_DEVICE_ID    : u32 : 13;
+SEL_DEVICES_SYNC : u32 : 14;
+
+// Writes, from the server end server_fd, everything wl_acquire_input's
+// roundtrips get from a compositor, in wire order: the seat's capabilities
+// (keyboard and pointer) and sync; the keyboard's keymap, enter, modifiers
+// (FOCUS_MODS), a press of evdev 16, repeat_info (30, 400) and sync; the
+// pointer's enter at (10, 20), a keyboard modifiers (LATER_MODS) and the
+// pointer sync; the data device's data_offer (OFFER_A), the offer's mimes,
+// selection, a pointer motion to (30, 40) and the sync. Returns the byte count.
+send_acquire_input_burst :: (server_fd: s32) -> u32 {
+    keymap_fd := make_keymap_memfd(SAMPLE_KEYMAP);
+    server := Wayland.Connection.{ socket_fd = server_fd, next_id = 2 };
+    batch: Wayland.MessageBuilder;
+    done: Wayland.Wl_Callback_Done_Args;
+
+    caps := Wayland.Wl_Seat_Capabilities_Args.{
+        capabilities = cast(u32) (Wayland.Wl_Seat_Capability.KEYBOARD | Wayland.Wl_Seat_Capability.POINTER),
+    };
+    Wayland.marshal(*batch, ACQ_SEAT_ID, Wayland.WL_SEAT_CAPABILITIES, *caps);
+    Wayland.marshal(*batch, ACQ_SEATS_SYNC, Wayland.WL_CALLBACK_DONE, *done);
+
+    keymap := Wayland.Wl_Keyboard_Keymap_Args.{
+        format = cast(u32) Wayland.Wl_Keyboard_Keymap_Format.XKB_V1,
+        fd     = cast(Wayland.Fd) keymap_fd,
+        size   = cast(u32) SAMPLE_KEYMAP.count,
+    };
+    Wayland.marshal(*batch, ACQ_KEYBOARD_ID, Wayland.WL_KEYBOARD_KEYMAP, *keymap);
+    surface := Wayland.Wl_Surface.{ id = SURFACE_ID };
+    keys := enter_keys_wire_bytes();
+    enter := Wayland.Wl_Keyboard_Enter_Args.{ serial = 8, surface = *surface, keys = keys };
+    Wayland.marshal(*batch, ACQ_KEYBOARD_ID, Wayland.WL_KEYBOARD_ENTER, *enter);
+    focus_mods := FOCUS_MODS;
+    Wayland.marshal(*batch, ACQ_KEYBOARD_ID, Wayland.WL_KEYBOARD_MODIFIERS, *focus_mods);
+    press := Wayland.Wl_Keyboard_Key_Args.{ serial = 10, time = 100, key = 16, state = cast(u32) Wayland.Wl_Keyboard_Key_State.PRESSED };
+    Wayland.marshal(*batch, ACQ_KEYBOARD_ID, Wayland.WL_KEYBOARD_KEY, *press);
+    repeat_info := Wayland.Wl_Keyboard_Repeat_Info_Args.{ rate = 30, delay = 400 };
+    Wayland.marshal(*batch, ACQ_KEYBOARD_ID, Wayland.WL_KEYBOARD_REPEAT_INFO, *repeat_info);
+    Wayland.marshal(*batch, ACQ_KEYBOARDS_SYNC, Wayland.WL_CALLBACK_DONE, *done);
+
+    pointer_enter := Wayland.Wl_Pointer_Enter_Args.{ serial = 11, surface = *surface,
+                                                     surface_x = Wayland.fixed_from_float(10), surface_y = Wayland.fixed_from_float(20) };
+    Wayland.marshal(*batch, ACQ_POINTER_ID, Wayland.WL_POINTER_ENTER, *pointer_enter);
+    later_mods := LATER_MODS;
+    Wayland.marshal(*batch, ACQ_KEYBOARD_ID, Wayland.WL_KEYBOARD_MODIFIERS, *later_mods);
+    Wayland.marshal(*batch, ACQ_POINTERS_SYNC, Wayland.WL_CALLBACK_DONE, *done);
+
+    offer_a := Wayland.Wl_Data_Offer.{ id = OFFER_A };
+    data_offer := Wayland.Wl_Data_Device_Data_Offer_Args.{ id = *offer_a };
+    Wayland.marshal(*batch, ACQ_DEVICE_ID, Wayland.WL_DATA_DEVICE_DATA_OFFER, *data_offer);
+    for ACQ_MIMES {
+        advertised := Wayland.Wl_Data_Offer_Offer_Args.{ mime_type = it };
+        Wayland.marshal(*batch, OFFER_A, Wayland.WL_DATA_OFFER_OFFER, *advertised);
+    }
+    selection := Wayland.Wl_Data_Device_Selection_Args.{ id = *offer_a };
+    Wayland.marshal(*batch, ACQ_DEVICE_ID, Wayland.WL_DATA_DEVICE_SELECTION, *selection);
+    motion := Wayland.Wl_Pointer_Motion_Args.{ time = 101,
+                                               surface_x = Wayland.fixed_from_float(30), surface_y = Wayland.fixed_from_float(40) };
+    Wayland.marshal(*batch, ACQ_POINTER_ID, Wayland.WL_POINTER_MOTION, *motion);
+    Wayland.marshal(*batch, ACQ_DEVICES_SYNC, Wayland.WL_CALLBACK_DONE, *done);
+
+    batch_bytes := batch.out_used;
+    assert(Wayland.wayland_send(*server, *batch), "the fake compositor's send failed");
+    close(keymap_fd);  // the kernel duplicated it into the stream
+    return batch_bytes;
+}
+
+// Writes, from server_fd, the roundtrips of a seat with no keyboard, pointer or
+// touch: its capabilities (none) and sync; the data device's data_offer
+// (OFFER_A), a mime and selection of it; then either a second offer (OFFER_B)
+// selected in its place, or (clear) a selection of no offer; then the sync.
+// Returns the byte count.
+send_selection_burst :: (server_fd: s32, clear: bool) -> u32 {
+    server := Wayland.Connection.{ socket_fd = server_fd, next_id = 2 };
+    batch: Wayland.MessageBuilder;
+    done: Wayland.Wl_Callback_Done_Args;
+    caps: Wayland.Wl_Seat_Capabilities_Args;
+    Wayland.marshal(*batch, SEL_SEAT_ID, Wayland.WL_SEAT_CAPABILITIES, *caps);
+    Wayland.marshal(*batch, SEL_SEATS_SYNC, Wayland.WL_CALLBACK_DONE, *done);
+
+    offer_a    := Wayland.Wl_Data_Offer.{ id = OFFER_A };
+    offer_b    := Wayland.Wl_Data_Offer.{ id = OFFER_B };
+    null_offer := Wayland.Wl_Data_Offer.{ id = 0 };   // a null object is id 0 on the wire
+    first := Wayland.Wl_Data_Device_Data_Offer_Args.{ id = *offer_a };
+    Wayland.marshal(*batch, SEL_DEVICE_ID, Wayland.WL_DATA_DEVICE_DATA_OFFER, *first);
+    plain := Wayland.Wl_Data_Offer_Offer_Args.{ mime_type = "text/plain" };
+    Wayland.marshal(*batch, OFFER_A, Wayland.WL_DATA_OFFER_OFFER, *plain);
+    select_a := Wayland.Wl_Data_Device_Selection_Args.{ id = *offer_a };
+    Wayland.marshal(*batch, SEL_DEVICE_ID, Wayland.WL_DATA_DEVICE_SELECTION, *select_a);
+    if clear {
+        select_none := Wayland.Wl_Data_Device_Selection_Args.{ id = *null_offer };
+        Wayland.marshal(*batch, SEL_DEVICE_ID, Wayland.WL_DATA_DEVICE_SELECTION, *select_none);
+    } else {
+        second := Wayland.Wl_Data_Device_Data_Offer_Args.{ id = *offer_b };
+        Wayland.marshal(*batch, SEL_DEVICE_ID, Wayland.WL_DATA_DEVICE_DATA_OFFER, *second);
+        utf8 := Wayland.Wl_Data_Offer_Offer_Args.{ mime_type = "UTF8_STRING" };
+        Wayland.marshal(*batch, OFFER_B, Wayland.WL_DATA_OFFER_OFFER, *utf8);
+        select_b := Wayland.Wl_Data_Device_Selection_Args.{ id = *offer_b };
+        Wayland.marshal(*batch, SEL_DEVICE_ID, Wayland.WL_DATA_DEVICE_SELECTION, *select_b);
+    }
+    Wayland.marshal(*batch, SEL_DEVICES_SYNC, Wayland.WL_CALLBACK_DONE, *done);
+
+    batch_bytes := batch.out_used;
+    assert(Wayland.wayland_send(*server, *batch), "the fake compositor's send failed");
+    return batch_bytes;
+}
+
+// The session wl_acquire_input finds: the registry its binds are addressed to,
+// one wl_seat and one wl_data_device_manager global, ids allocated from
+// ACQ_SEAT_ID, reading client_fd. The caller frees sess.globals.
+setup_acquire_session :: (sess: *Wayland.WaylandSession, client_fd: s32) {
+    sess.conn.socket_fd = client_fd;
+    sess.conn.next_id   = ACQ_SEAT_ID;
+    sess.registry       = .{ id = REGISTRY_ID };
+    array_add(*sess.globals, .{ name = 1, interface_name = "wl_seat",                version = 5 });
+    array_add(*sess.globals, .{ name = 2, interface_name = "wl_data_device_manager", version = 3 });
+}
+
+// SIGPIPE's disposition when main started, before any test ran wl_acquire_input.
+sigpipe_at_start: sigaction_t;
+
+// SIGPIPE's disposition, saved for a test that calls wl_acquire_input, which
+// ignores the signal process-wide; restore_sigpipe puts it back.
+save_sigpipe :: () -> sigaction_t {
+    saved: sigaction_t;
+    rc := sigaction(SIGPIPE, null, *saved);
+    assert(rc == 0, "querying SIGPIPE's disposition failed, errno=%", errno());
+    return saved;
+}
+
+restore_sigpipe :: (saved: *sigaction_t) {
+    rc := sigaction(SIGPIPE, saved, null);
+    assert(rc == 0, "restoring SIGPIPE's disposition failed, errno=%", errno());
+}
+
+// The support-layer globals the acquisition tests change, saved by value so each
+// test puts them back: one test's focused keyboard or tracked offer must not
+// mask the next test's defect. The queued input is not saved: a snapshot
+// requires it empty, and restoring empties it.
+Support_Globals_Snapshot :: struct {
+    input_acquired:      bool;
+    keyboards:           [] Wayland.Keyboard_Info;
+    keymap:              Wayland.Keymap;
+    keymap_valid:        bool;
+    mods_depressed:      u32;
+    mods_latched:        u32;
+    mods_locked:         u32;
+    repeat_rate:         s32;
+    repeat_delay:        s32;
+    repeat_key_valid:    bool;
+    repeat_key:          WS.Wl_Key_Event;
+    repeat_press_time:   float64;
+    repeat_count:        int;
+    last_input_serial:   u32;
+    keyboard_focused:    bool;
+    pointers:            [] Wayland.Pointer_Info;
+    mouse_x:             float;
+    mouse_y:             float;
+    touches:             [] Wayland.Touch_Info;
+    data_devices:        [] Wayland.Data_Device_Info;
+    data_device_manager: Wayland.Wl_Data_Device_Manager;
+    dnd_version:         u32;
+    dnd_offers:          [..] WS.Wl_Dnd_Offer;
+    selection_offer:     u32;
+    clipboard_source:    u32;
+}
+
+snapshot_support_globals :: () -> Support_Globals_Snapshot {
+    s: Support_Globals_Snapshot;
+    s.input_acquired      = WS.wl_input_acquired;
+    s.keyboards           = WS.wl_keyboards;
+    s.keymap              = WS.wl_keymap;
+    s.keymap_valid        = WS.wl_keymap_valid;
+    s.mods_depressed      = WS.wl_mods_depressed;
+    s.mods_latched        = WS.wl_mods_latched;
+    s.mods_locked         = WS.wl_mods_locked;
+    s.repeat_rate         = WS.wl_repeat_rate;
+    s.repeat_delay        = WS.wl_repeat_delay;
+    s.repeat_key_valid    = WS.wl_repeat_key_valid;
+    s.repeat_key          = WS.wl_repeat_key;
+    s.repeat_press_time   = WS.wl_repeat_press_time;
+    s.repeat_count        = WS.wl_repeat_count;
+    s.last_input_serial   = WS.wl_last_input_serial;
+    s.keyboard_focused    = WS.wl_keyboard_focused;
+    s.pointers            = WS.wl_pointers;
+    s.mouse_x             = WS.wl_mouse_x;
+    s.mouse_y             = WS.wl_mouse_y;
+    s.touches             = WS.wl_touches;
+    s.data_devices        = WS.wl_data_devices;
+    s.data_device_manager = WS.wl_data_device_manager;
+    s.dnd_version         = WS.wl_dnd_version;
+    s.dnd_offers          = WS.wl_dnd_offers;
+    s.selection_offer     = WS.wl_clipboard_selection_offer;
+    s.clipboard_source    = WS.wl_clipboard_source;
+    assert(WS.provisional_input_events.count == 0,
+           "a test before this one left % input event(s) queued", WS.provisional_input_events.count);
+    return s;
+}
+
+// Puts the saved globals back. Arrays a test grew with the context allocator
+// are freed first, so nothing a test allocated outlives it.
+restore_support_globals :: (s: *Support_Globals_Snapshot) {
+    if WS.wl_keyboards.data    != s.keyboards.data     array_free(WS.wl_keyboards);
+    if WS.wl_pointers.data     != s.pointers.data      array_free(WS.wl_pointers);
+    if WS.wl_touches.data      != s.touches.data       array_free(WS.wl_touches);
+    if WS.wl_data_devices.data != s.data_devices.data  array_free(WS.wl_data_devices);
+    if WS.wl_dnd_offers.data   != s.dnd_offers.data    array_free(WS.wl_dnd_offers);
+
+    WS.wl_input_acquired      = s.input_acquired;
+    WS.wl_keyboards           = s.keyboards;
+    WS.wl_keymap              = s.keymap;
+    WS.wl_keymap_valid        = s.keymap_valid;
+    WS.wl_mods_depressed      = s.mods_depressed;
+    WS.wl_mods_latched        = s.mods_latched;
+    WS.wl_mods_locked         = s.mods_locked;
+    WS.wl_repeat_rate         = s.repeat_rate;
+    WS.wl_repeat_delay        = s.repeat_delay;
+    WS.wl_repeat_key_valid    = s.repeat_key_valid;
+    WS.wl_repeat_key          = s.repeat_key;
+    WS.wl_repeat_press_time   = s.repeat_press_time;
+    WS.wl_repeat_count        = s.repeat_count;
+    WS.wl_last_input_serial   = s.last_input_serial;
+    WS.wl_keyboard_focused    = s.keyboard_focused;
+    WS.wl_pointers            = s.pointers;
+    WS.wl_mouse_x             = s.mouse_x;
+    WS.wl_mouse_y             = s.mouse_y;
+    WS.wl_touches             = s.touches;
+    WS.wl_data_devices        = s.data_devices;
+    WS.wl_data_device_manager = s.data_device_manager;
+    WS.wl_dnd_version         = s.dnd_version;
+    WS.wl_dnd_offers          = s.dnd_offers;
+    WS.wl_clipboard_selection_offer = s.selection_offer;
+    WS.wl_clipboard_source    = s.clipboard_source;
+    WS.wl_clear_input_events();
+}
+
+// The support layer as a process that has acquired nothing finds it. Arrays are
+// replaced, not freed: restore_support_globals frees what a test grew.
+reset_support_input_state :: () {
+    WS.wl_input_acquired      = false;
+    WS.wl_keyboards           = .[];
+    WS.wl_keymap_valid        = false;
+    WS.wl_mods_depressed      = 0;
+    WS.wl_mods_latched        = 0;
+    WS.wl_mods_locked         = 0;
+    WS.wl_repeat_rate         = 25;
+    WS.wl_repeat_delay        = 600;
+    WS.wl_repeat_key_valid    = false;
+    WS.wl_keyboard_focused    = false;
+    WS.wl_pointers            = .[];
+    WS.wl_mouse_x             = 0;
+    WS.wl_mouse_y             = 0;
+    WS.wl_touches             = .[];
+    WS.wl_data_devices        = .[];
+    WS.wl_data_device_manager = .{};
+    WS.wl_dnd_version         = 0;
+    no_offers: [..] WS.Wl_Dnd_Offer;
+    WS.wl_dnd_offers          = no_offers;
+    WS.wl_clipboard_selection_offer = 0;
+    WS.wl_clipboard_source    = 0;
+    WS.wl_clear_input_events();
+}
+
+// A socketpair with a 2-second receive timeout on both ends, so a bug is a
+// failed read, not a hung suite: [0] plays the compositor, [1] the client.
+make_fake_socket :: () -> [2] s32 {
+    sv: [2] s32;
+    rc := Socket.socketpair(Socket.AF_LOCAL, .STREAM, cast(Socket.IPPROTO) 0, *sv);
+    assert(rc == 0, "socketpair failed, errno=%", errno());
+    set_receive_timeout(sv[0], 2);
+    set_receive_timeout(sv[1], 2);
+    return sv;
+}
+
+// Closes both ends and blanks them, so a second call (a defer after an explicit
+// close) closes nothing the kernel has since reused.
+close_fake_socket :: (sv: *[2] s32) {
+    for end: 0..1 {
+        if sv.*[end] >= 0 {
+            close(sv.*[end]);
+            sv.*[end] = -1;
+        }
+    }
+}
+
+// Reads every byte the client has queued on the compositor's end without
+// blocking: the client call has returned, so its requests are all in the socket.
+slurp_requests :: (fd: s32, buf: *Wayland.ReceiveBuffer) {
+    while true {
+        assert(buf.in_used < buf.in_buf.count, "the client queued more than % bytes of requests", buf.in_buf.count);
+        n := Socket.recv(fd, buf.in_buf.data + buf.in_used, buf.in_buf.count - buf.in_used, .DONTWAIT);
+        if n == 0  return;   // the peer closed
+        if n < 0 {
+            assert(errno() == EAGAIN, "reading the client's requests failed with errno %", errno());
+            return;
+        }
+        buf.in_used += cast(u32) n;
+    }
+}
+
+Request_Shape :: struct {
+    object_id: u32;
+    opcode:    u16;
+}
+
+Request_Shapes :: struct {
+    items: [16] Request_Shape;
+    count: int;
+}
+
+// Every complete message in buf as its (object id, opcode), in wire order.
+request_shapes_in :: (buf: *Wayland.ReceiveBuffer) -> Request_Shapes {
+    shapes: Request_Shapes;
+    msg, _ := Wayland.receive_peek_message(buf);
+    while msg != null {
+        assert(shapes.count < shapes.items.count, "more than % requests buffered", shapes.items.count);
+        object_id, opcode, msg_size := Wayland.unpack_header(msg);
+        shapes.items[shapes.count] = .{ object_id = object_id, opcode = opcode };
+        shapes.count += 1;
+        Wayland.receive_consume_message(buf, msg_size);
+        msg, _ = Wayland.receive_peek_message(buf);
+    }
+    return shapes;
+}
+
+// Asserts that request number index is addressed to object_id with opcode.
+expect_request :: (shapes: Request_Shapes, index: int, object_id: u32, opcode: u16, what: string) {
+    assert(index < shapes.count, "the client sent only % request(s); request % (%) is missing", shapes.count, index, what);
+    got := shapes.items[index];
+    assert(got.object_id == object_id && got.opcode == opcode,
+           "request % is (object %, opcode %), want % (object %, opcode %)",
+           index, got.object_id, got.opcode, what, object_id, opcode);
 }
