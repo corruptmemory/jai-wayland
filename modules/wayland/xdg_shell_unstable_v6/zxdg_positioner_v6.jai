@@ -158,7 +158,6 @@ Zxdg_Positioner_V6_Set_Offset_Args :: struct {
 zxdg_positioner_v6_destroy :: (batch: *MessageBuilder, self: *Zxdg_Positioner_V6) {
     args := Zxdg_Positioner_V6_Destroy_Args.{};
     marshal(batch, self.id, ZXDG_POSITIONER_V6_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set the size of the to-be positioned rectangle

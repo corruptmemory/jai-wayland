@@ -136,7 +136,6 @@ wl_data_source_offer :: (batch: *MessageBuilder, self: *Wl_Data_Source, mime_typ
 wl_data_source_destroy :: (batch: *MessageBuilder, self: *Wl_Data_Source) {
     args := Wl_Data_Source_Destroy_Args.{};
     marshal(batch, self.id, WL_DATA_SOURCE_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set the available drag-and-drop actions

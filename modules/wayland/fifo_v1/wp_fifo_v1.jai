@@ -116,7 +116,6 @@ wp_fifo_v1_wait_barrier :: (batch: *MessageBuilder, self: *Wp_Fifo_V1) {
 wp_fifo_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Fifo_V1) {
     args := Wp_Fifo_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_FIFO_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 WP_FIFO_V1_INTERFACE :: Interface_Descriptor.{

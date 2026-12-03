@@ -121,7 +121,6 @@ Xdg_Session_V1_Remove_Toplevel_Args :: struct {
 xdg_session_v1_destroy :: (batch: *MessageBuilder, self: *Xdg_Session_V1) {
     args := Xdg_Session_V1_Destroy_Args.{};
     marshal(batch, self.id, XDG_SESSION_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // Remove the session (destructor)
@@ -131,7 +130,6 @@ xdg_session_v1_destroy :: (batch: *MessageBuilder, self: *Xdg_Session_V1) {
 xdg_session_v1_remove :: (batch: *MessageBuilder, self: *Xdg_Session_V1) {
     args := Xdg_Session_V1_Remove_Args.{};
     marshal(batch, self.id, XDG_SESSION_V1_REMOVE, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // add a new surface to the session

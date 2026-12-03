@@ -70,7 +70,6 @@ Xdg_Wm_Dialog_V1_Get_Xdg_Dialog_Args :: struct {
 xdg_wm_dialog_v1_destroy :: (batch: *MessageBuilder, self: *Xdg_Wm_Dialog_V1) {
     args := Xdg_Wm_Dialog_V1_Destroy_Args.{};
     marshal(batch, self.id, XDG_WM_DIALOG_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // create a dialog object

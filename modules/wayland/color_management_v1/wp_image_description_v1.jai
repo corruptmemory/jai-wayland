@@ -136,7 +136,6 @@ Wp_Image_Description_V1_Get_Information_Args :: struct {
 wp_image_description_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Image_Description_V1) {
     args := Wp_Image_Description_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_IMAGE_DESCRIPTION_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // get information about the image description

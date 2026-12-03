@@ -136,7 +136,6 @@ zwp_tablet_pad_strip_v2_set_feedback :: (batch: *MessageBuilder, self: *Zwp_Tabl
 zwp_tablet_pad_strip_v2_destroy :: (batch: *MessageBuilder, self: *Zwp_Tablet_Pad_Strip_V2) {
     args := Zwp_Tablet_Pad_Strip_V2_Destroy_Args.{};
     marshal(batch, self.id, ZWP_TABLET_PAD_STRIP_V2_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 ZWP_TABLET_PAD_STRIP_V2_INTERFACE :: Interface_Descriptor.{

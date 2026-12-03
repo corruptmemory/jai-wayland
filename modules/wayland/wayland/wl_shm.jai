@@ -358,7 +358,6 @@ wl_shm_create_pool :: (batch: *MessageBuilder, self: *Wl_Shm, new_id: u32, fd: F
 wl_shm_release :: (batch: *MessageBuilder, self: *Wl_Shm) {
     args := Wl_Shm_Release_Args.{};
     marshal(batch, self.id, WL_SHM_RELEASE, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 WL_SHM_INTERFACE :: Interface_Descriptor.{

@@ -72,7 +72,6 @@ Wp_Content_Type_V1_Set_Content_Type_Args :: struct {
 wp_content_type_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Content_Type_V1) {
     args := Wp_Content_Type_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_CONTENT_TYPE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // specify the content type

@@ -132,7 +132,6 @@ Xdg_Popup_Reposition_Args :: struct {
 xdg_popup_destroy :: (batch: *MessageBuilder, self: *Xdg_Popup) {
     args := Xdg_Popup_Destroy_Args.{};
     marshal(batch, self.id, XDG_POPUP_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // make the popup take an explicit grab

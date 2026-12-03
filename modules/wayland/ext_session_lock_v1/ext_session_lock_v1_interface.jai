@@ -148,7 +148,6 @@ Ext_Session_Lock_V1_Unlock_And_Destroy_Args :: struct {
 ext_session_lock_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Session_Lock_V1) {
     args := Ext_Session_Lock_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_SESSION_LOCK_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // create a lock surface for a given output
@@ -195,7 +194,6 @@ ext_session_lock_v1_get_lock_surface :: (batch: *MessageBuilder, self: *Ext_Sess
 ext_session_lock_v1_unlock_and_destroy :: (batch: *MessageBuilder, self: *Ext_Session_Lock_V1) {
     args := Ext_Session_Lock_V1_Unlock_And_Destroy_Args.{};
     marshal(batch, self.id, EXT_SESSION_LOCK_V1_UNLOCK_AND_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 EXT_SESSION_LOCK_V1_INTERFACE :: Interface_Descriptor.{

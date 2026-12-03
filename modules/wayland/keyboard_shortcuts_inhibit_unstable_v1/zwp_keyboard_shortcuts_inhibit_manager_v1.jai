@@ -60,7 +60,6 @@ Zwp_Keyboard_Shortcuts_Inhibit_Manager_V1_Inhibit_Shortcuts_Args :: struct {
 zwp_keyboard_shortcuts_inhibit_manager_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Keyboard_Shortcuts_Inhibit_Manager_V1) {
     args := Zwp_Keyboard_Shortcuts_Inhibit_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_KEYBOARD_SHORTCUTS_INHIBIT_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // create a new keyboard shortcuts inhibitor object

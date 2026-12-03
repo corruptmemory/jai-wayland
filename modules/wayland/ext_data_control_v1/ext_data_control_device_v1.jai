@@ -123,7 +123,6 @@ ext_data_control_device_v1_set_selection :: (batch: *MessageBuilder, self: *Ext_
 ext_data_control_device_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Data_Control_Device_V1) {
     args := Ext_Data_Control_Device_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_DATA_CONTROL_DEVICE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // copy data to the primary selection

@@ -72,7 +72,6 @@ Xdg_Toplevel_Tag_Manager_V1_Set_Toplevel_Description_Args :: struct {
 xdg_toplevel_tag_manager_v1_destroy :: (batch: *MessageBuilder, self: *Xdg_Toplevel_Tag_Manager_V1) {
     args := Xdg_Toplevel_Tag_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, XDG_TOPLEVEL_TAG_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set tag

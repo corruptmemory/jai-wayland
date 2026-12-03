@@ -93,7 +93,6 @@ Zwp_Confined_Pointer_V1_Set_Region_Args :: struct {
 zwp_confined_pointer_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Confined_Pointer_V1) {
     args := Zwp_Confined_Pointer_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_CONFINED_POINTER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set a new confine region

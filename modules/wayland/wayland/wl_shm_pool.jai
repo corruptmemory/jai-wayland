@@ -94,7 +94,6 @@ wl_shm_pool_create_buffer :: (batch: *MessageBuilder, self: *Wl_Shm_Pool, new_id
 wl_shm_pool_destroy :: (batch: *MessageBuilder, self: *Wl_Shm_Pool) {
     args := Wl_Shm_Pool_Destroy_Args.{};
     marshal(batch, self.id, WL_SHM_POOL_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // change the size of the pool mapping

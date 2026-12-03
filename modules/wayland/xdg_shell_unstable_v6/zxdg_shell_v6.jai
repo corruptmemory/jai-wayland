@@ -104,7 +104,6 @@ Zxdg_Shell_V6_Pong_Args :: struct {
 zxdg_shell_v6_destroy :: (batch: *MessageBuilder, self: *Zxdg_Shell_V6) {
     args := Zxdg_Shell_V6_Destroy_Args.{};
     marshal(batch, self.id, ZXDG_SHELL_V6_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // create a positioner object

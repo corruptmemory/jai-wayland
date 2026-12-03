@@ -74,7 +74,6 @@ Ext_Transient_Seat_V1_Destroy_Args :: struct {
 ext_transient_seat_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Transient_Seat_V1) {
     args := Ext_Transient_Seat_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_TRANSIENT_SEAT_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 EXT_TRANSIENT_SEAT_V1_INTERFACE :: Interface_Descriptor.{

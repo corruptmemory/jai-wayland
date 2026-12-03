@@ -88,7 +88,6 @@ Wp_Presentation_Feedback_Args :: struct {
 wp_presentation_destroy :: (batch: *MessageBuilder, self: *Wp_Presentation) {
     args := Wp_Presentation_Destroy_Args.{};
     marshal(batch, self.id, WP_PRESENTATION_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // request presentation feedback information

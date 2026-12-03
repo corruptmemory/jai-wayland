@@ -248,7 +248,6 @@ Xdg_Toplevel_Set_Minimized_Args :: struct {
 xdg_toplevel_destroy :: (batch: *MessageBuilder, self: *Xdg_Toplevel) {
     args := Xdg_Toplevel_Destroy_Args.{};
     marshal(batch, self.id, XDG_TOPLEVEL_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set the parent of this surface

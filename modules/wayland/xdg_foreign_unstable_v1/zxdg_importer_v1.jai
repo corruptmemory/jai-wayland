@@ -57,7 +57,6 @@ Zxdg_Importer_V1_Import_Args :: struct {
 zxdg_importer_v1_destroy :: (batch: *MessageBuilder, self: *Zxdg_Importer_V1) {
     args := Zxdg_Importer_V1_Destroy_Args.{};
     marshal(batch, self.id, ZXDG_IMPORTER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // import a surface

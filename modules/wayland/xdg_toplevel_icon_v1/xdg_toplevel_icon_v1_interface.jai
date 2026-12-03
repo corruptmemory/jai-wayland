@@ -79,7 +79,6 @@ Xdg_Toplevel_Icon_V1_Add_Buffer_Args :: struct {
 xdg_toplevel_icon_v1_destroy :: (batch: *MessageBuilder, self: *Xdg_Toplevel_Icon_V1) {
     args := Xdg_Toplevel_Icon_V1_Destroy_Args.{};
     marshal(batch, self.id, XDG_TOPLEVEL_ICON_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set an icon name

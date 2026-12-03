@@ -74,7 +74,6 @@ Xdg_Toplevel_Session_V1_Rename_Args :: struct {
 xdg_toplevel_session_v1_destroy :: (batch: *MessageBuilder, self: *Xdg_Toplevel_Session_V1) {
     args := Xdg_Toplevel_Session_V1_Destroy_Args.{};
     marshal(batch, self.id, XDG_TOPLEVEL_SESSION_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // change the name of toplevel session

@@ -128,7 +128,6 @@ Wp_Viewport_Set_Destination_Args :: struct {
 wp_viewport_destroy :: (batch: *MessageBuilder, self: *Wp_Viewport) {
     args := Wp_Viewport_Destroy_Args.{};
     marshal(batch, self.id, WP_VIEWPORT_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set the source rectangle for cropping

@@ -81,7 +81,6 @@ Zxdg_Imported_V2_Set_Parent_Of_Args :: struct {
 zxdg_imported_v2_destroy :: (batch: *MessageBuilder, self: *Zxdg_Imported_V2) {
     args := Zxdg_Imported_V2_Destroy_Args.{};
     marshal(batch, self.id, ZXDG_IMPORTED_V2_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set as the parent of some surface

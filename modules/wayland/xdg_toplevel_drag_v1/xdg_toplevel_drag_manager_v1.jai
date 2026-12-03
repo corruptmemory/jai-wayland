@@ -93,7 +93,6 @@ Xdg_Toplevel_Drag_Manager_V1_Get_Xdg_Toplevel_Drag_Args :: struct {
 xdg_toplevel_drag_manager_v1_destroy :: (batch: *MessageBuilder, self: *Xdg_Toplevel_Drag_Manager_V1) {
     args := Xdg_Toplevel_Drag_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, XDG_TOPLEVEL_DRAG_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // get an xdg_toplevel_drag for a wl_data_source

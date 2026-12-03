@@ -59,7 +59,6 @@ Xdg_System_Bell_V1_Ring_Args :: struct {
 xdg_system_bell_v1_destroy :: (batch: *MessageBuilder, self: *Xdg_System_Bell_V1) {
     args := Xdg_System_Bell_V1_Destroy_Args.{};
     marshal(batch, self.id, XDG_SYSTEM_BELL_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // ring the system bell

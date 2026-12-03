@@ -185,7 +185,6 @@ Zxdg_Toplevel_V6_Set_Minimized_Args :: struct {
 zxdg_toplevel_v6_destroy :: (batch: *MessageBuilder, self: *Zxdg_Toplevel_V6) {
     args := Zxdg_Toplevel_V6_Destroy_Args.{};
     marshal(batch, self.id, ZXDG_TOPLEVEL_V6_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set the parent of this surface

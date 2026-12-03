@@ -78,7 +78,6 @@ ext_data_control_manager_v1_get_data_device :: (batch: *MessageBuilder, self: *E
 ext_data_control_manager_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Data_Control_Manager_V1) {
     args := Ext_Data_Control_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_DATA_CONTROL_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 EXT_DATA_CONTROL_MANAGER_V1_INTERFACE :: Interface_Descriptor.{

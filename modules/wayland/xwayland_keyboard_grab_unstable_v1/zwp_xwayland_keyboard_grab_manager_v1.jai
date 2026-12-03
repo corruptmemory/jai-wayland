@@ -55,7 +55,6 @@ Zwp_Xwayland_Keyboard_Grab_Manager_V1_Grab_Keyboard_Args :: struct {
 zwp_xwayland_keyboard_grab_manager_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Xwayland_Keyboard_Grab_Manager_V1) {
     args := Zwp_Xwayland_Keyboard_Grab_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_XWAYLAND_KEYBOARD_GRAB_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // grab the keyboard to a surface

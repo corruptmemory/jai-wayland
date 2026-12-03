@@ -64,7 +64,6 @@ Xdg_Toplevel_Drag_V1_Attach_Args :: struct {
 xdg_toplevel_drag_v1_destroy :: (batch: *MessageBuilder, self: *Xdg_Toplevel_Drag_V1) {
     args := Xdg_Toplevel_Drag_V1_Destroy_Args.{};
     marshal(batch, self.id, XDG_TOPLEVEL_DRAG_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // Move a toplevel with the drag operation

@@ -65,7 +65,6 @@ Wp_Cursor_Shape_Manager_V1_Get_Tablet_Tool_V2_Args :: struct {
 wp_cursor_shape_manager_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Cursor_Shape_Manager_V1) {
     args := Wp_Cursor_Shape_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_CURSOR_SHAPE_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // manage the cursor shape of a pointer device

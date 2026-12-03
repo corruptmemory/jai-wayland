@@ -136,7 +136,6 @@ Wl_Subsurface_Set_Desync_Args :: struct {
 wl_subsurface_destroy :: (batch: *MessageBuilder, self: *Wl_Subsurface) {
     args := Wl_Subsurface_Destroy_Args.{};
     marshal(batch, self.id, WL_SUBSURFACE_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // reposition the sub-surface

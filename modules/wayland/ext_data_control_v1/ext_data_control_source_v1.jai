@@ -101,7 +101,6 @@ ext_data_control_source_v1_offer :: (batch: *MessageBuilder, self: *Ext_Data_Con
 ext_data_control_source_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Data_Control_Source_V1) {
     args := Ext_Data_Control_Source_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_DATA_CONTROL_SOURCE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 EXT_DATA_CONTROL_SOURCE_V1_INTERFACE :: Interface_Descriptor.{

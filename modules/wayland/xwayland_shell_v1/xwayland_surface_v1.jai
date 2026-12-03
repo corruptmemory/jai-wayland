@@ -98,7 +98,6 @@ xwayland_surface_v1_set_serial :: (batch: *MessageBuilder, self: *Xwayland_Surfa
 xwayland_surface_v1_destroy :: (batch: *MessageBuilder, self: *Xwayland_Surface_V1) {
     args := Xwayland_Surface_V1_Destroy_Args.{};
     marshal(batch, self.id, XWAYLAND_SURFACE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 XWAYLAND_SURFACE_V1_INTERFACE :: Interface_Descriptor.{

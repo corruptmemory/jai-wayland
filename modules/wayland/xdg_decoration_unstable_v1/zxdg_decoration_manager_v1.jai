@@ -76,7 +76,6 @@ Zxdg_Decoration_Manager_V1_Get_Toplevel_Decoration_Args :: struct {
 zxdg_decoration_manager_v1_destroy :: (batch: *MessageBuilder, self: *Zxdg_Decoration_Manager_V1) {
     args := Zxdg_Decoration_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, ZXDG_DECORATION_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // create a new toplevel decoration object

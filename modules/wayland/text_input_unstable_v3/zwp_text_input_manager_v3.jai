@@ -59,7 +59,6 @@ Zwp_Text_Input_Manager_V3_Get_Text_Input_Args :: struct {
 zwp_text_input_manager_v3_destroy :: (batch: *MessageBuilder, self: *Zwp_Text_Input_Manager_V3) {
     args := Zwp_Text_Input_Manager_V3_Destroy_Args.{};
     marshal(batch, self.id, ZWP_TEXT_INPUT_MANAGER_V3_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // create a new text input object

@@ -125,7 +125,6 @@ Zxdg_Popup_V6_Grab_Args :: struct {
 zxdg_popup_v6_destroy :: (batch: *MessageBuilder, self: *Zxdg_Popup_V6) {
     args := Zxdg_Popup_V6_Destroy_Args.{};
     marshal(batch, self.id, ZXDG_POPUP_V6_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // make the popup take an explicit grab

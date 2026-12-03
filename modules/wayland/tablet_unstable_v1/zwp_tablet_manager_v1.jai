@@ -68,7 +68,6 @@ zwp_tablet_manager_v1_get_tablet_seat :: (batch: *MessageBuilder, self: *Zwp_Tab
 zwp_tablet_manager_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Tablet_Manager_V1) {
     args := Zwp_Tablet_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_TABLET_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 ZWP_TABLET_MANAGER_V1_INTERFACE :: Interface_Descriptor.{

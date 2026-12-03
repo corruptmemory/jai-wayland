@@ -101,7 +101,6 @@ Zxdg_Toplevel_Decoration_V1_Unset_Mode_Args :: struct {
 zxdg_toplevel_decoration_v1_destroy :: (batch: *MessageBuilder, self: *Zxdg_Toplevel_Decoration_V1) {
     args := Zxdg_Toplevel_Decoration_V1_Destroy_Args.{};
     marshal(batch, self.id, ZXDG_TOPLEVEL_DECORATION_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set the decoration mode

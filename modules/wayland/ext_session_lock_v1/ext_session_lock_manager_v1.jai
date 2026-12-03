@@ -54,7 +54,6 @@ Ext_Session_Lock_Manager_V1_Lock_Args :: struct {
 ext_session_lock_manager_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Session_Lock_Manager_V1) {
     args := Ext_Session_Lock_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_SESSION_LOCK_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // attempt to lock the session

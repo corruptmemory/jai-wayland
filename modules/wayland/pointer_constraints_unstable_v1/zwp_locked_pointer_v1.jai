@@ -106,7 +106,6 @@ Zwp_Locked_Pointer_V1_Set_Region_Args :: struct {
 zwp_locked_pointer_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Locked_Pointer_V1) {
     args := Zwp_Locked_Pointer_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_LOCKED_POINTER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set the pointer cursor position hint

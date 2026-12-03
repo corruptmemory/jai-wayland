@@ -66,7 +66,6 @@ Wp_Viewporter_Get_Viewport_Args :: struct {
 wp_viewporter_destroy :: (batch: *MessageBuilder, self: *Wp_Viewporter) {
     args := Wp_Viewporter_Destroy_Args.{};
     marshal(batch, self.id, WP_VIEWPORTER_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // extend surface interface for crop and scale

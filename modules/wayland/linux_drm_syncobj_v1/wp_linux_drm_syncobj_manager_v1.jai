@@ -73,7 +73,6 @@ Wp_Linux_Drm_Syncobj_Manager_V1_Import_Timeline_Args :: struct {
 wp_linux_drm_syncobj_manager_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Linux_Drm_Syncobj_Manager_V1) {
     args := Wp_Linux_Drm_Syncobj_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_LINUX_DRM_SYNCOBJ_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // extend surface interface for explicit synchronization

@@ -453,7 +453,7 @@ test_generate_request_destructor :: () {
     assert(contains(result, "destructor"), "Should note destructor");
     assert(contains(result, "batch: *MessageBuilder"), "Missing batch parameter, got:\n%", result);
     assert(contains(result, "marshal(batch, self.id, WL_SURFACE_DESTROY"), "Missing marshal call, got:\n%", result);
-    assert(contains(result, "TODO(Phase 4): destroy_proxy"), "Missing Phase 4 destroy TODO, got:\n%", result);
+    assert(!contains(result, "TODO"), "A generated destructor carries a TODO, got:\n%", result);
     print("  PASS: test_generate_request_destructor\n");
 }
 

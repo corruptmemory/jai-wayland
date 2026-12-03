@@ -60,7 +60,6 @@ Zwp_Idle_Inhibitor_V1_Destroy_Args :: struct {
 zwp_idle_inhibitor_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Idle_Inhibitor_V1) {
     args := Zwp_Idle_Inhibitor_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_IDLE_INHIBITOR_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 ZWP_IDLE_INHIBITOR_V1_INTERFACE :: Interface_Descriptor.{

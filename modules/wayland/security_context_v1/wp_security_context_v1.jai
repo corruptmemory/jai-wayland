@@ -86,7 +86,6 @@ Wp_Security_Context_V1_Commit_Args :: struct {
 wp_security_context_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Security_Context_V1) {
     args := Wp_Security_Context_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_SECURITY_CONTEXT_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set the sandbox engine

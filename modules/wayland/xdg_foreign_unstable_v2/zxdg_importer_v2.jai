@@ -57,7 +57,6 @@ Zxdg_Importer_V2_Import_Toplevel_Args :: struct {
 zxdg_importer_v2_destroy :: (batch: *MessageBuilder, self: *Zxdg_Importer_V2) {
     args := Zxdg_Importer_V2_Destroy_Args.{};
     marshal(batch, self.id, ZXDG_IMPORTER_V2_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // import a toplevel surface

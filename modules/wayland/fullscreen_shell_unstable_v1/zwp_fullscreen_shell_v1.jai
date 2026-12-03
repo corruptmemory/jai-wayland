@@ -173,7 +173,6 @@ Zwp_Fullscreen_Shell_V1_Present_Surface_For_Mode_Args :: struct {
 zwp_fullscreen_shell_v1_release :: (batch: *MessageBuilder, self: *Zwp_Fullscreen_Shell_V1) {
     args := Zwp_Fullscreen_Shell_V1_Release_Args.{};
     marshal(batch, self.id, ZWP_FULLSCREEN_SHELL_V1_RELEASE, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // present surface for display

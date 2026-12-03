@@ -67,7 +67,6 @@ ext_transient_seat_manager_v1_create :: (batch: *MessageBuilder, self: *Ext_Tran
 ext_transient_seat_manager_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Transient_Seat_Manager_V1) {
     args := Ext_Transient_Seat_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_TRANSIENT_SEAT_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 EXT_TRANSIENT_SEAT_MANAGER_V1_INTERFACE :: Interface_Descriptor.{

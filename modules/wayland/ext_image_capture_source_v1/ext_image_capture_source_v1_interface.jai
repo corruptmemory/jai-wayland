@@ -57,7 +57,6 @@ Ext_Image_Capture_Source_V1_Destroy_Args :: struct {
 ext_image_capture_source_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Image_Capture_Source_V1) {
     args := Ext_Image_Capture_Source_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_IMAGE_CAPTURE_SOURCE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 EXT_IMAGE_CAPTURE_SOURCE_V1_INTERFACE :: Interface_Descriptor.{

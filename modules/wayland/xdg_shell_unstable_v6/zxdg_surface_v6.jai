@@ -129,7 +129,6 @@ Zxdg_Surface_V6_Ack_Configure_Args :: struct {
 zxdg_surface_v6_destroy :: (batch: *MessageBuilder, self: *Zxdg_Surface_V6) {
     args := Zxdg_Surface_V6_Destroy_Args.{};
     marshal(batch, self.id, ZXDG_SURFACE_V6_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // assign the xdg_toplevel surface role

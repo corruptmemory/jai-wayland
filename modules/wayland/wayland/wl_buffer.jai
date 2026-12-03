@@ -85,7 +85,6 @@ Wl_Buffer_Destroy_Args :: struct {
 wl_buffer_destroy :: (batch: *MessageBuilder, self: *Wl_Buffer) {
     args := Wl_Buffer_Destroy_Args.{};
     marshal(batch, self.id, WL_BUFFER_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 WL_BUFFER_INTERFACE :: Interface_Descriptor.{

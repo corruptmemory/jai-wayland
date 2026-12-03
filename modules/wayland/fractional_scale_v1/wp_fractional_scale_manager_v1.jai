@@ -61,7 +61,6 @@ Wp_Fractional_Scale_Manager_V1_Get_Fractional_Scale_Args :: struct {
 wp_fractional_scale_manager_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Fractional_Scale_Manager_V1) {
     args := Wp_Fractional_Scale_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_FRACTIONAL_SCALE_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // extend surface interface for scale information

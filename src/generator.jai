@@ -418,7 +418,6 @@ generate_request :: (iface: *Interface, req: *Message, opcode: int) -> string {
         print_to_builder(*sb, "    marshal_constructor(batch, self.id, %, new_id, *args);\n", const_name);
     } else {
         print_to_builder(*sb, "    marshal(batch, self.id, %, *args);\n", const_name);
-        if req.is_destructor  print_to_builder(*sb, "    // TODO(Phase 4): destroy_proxy(self);\n");
     }
 
     print_to_builder(*sb, "}\n");

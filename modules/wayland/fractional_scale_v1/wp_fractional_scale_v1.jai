@@ -67,7 +67,6 @@ Wp_Fractional_Scale_V1_Destroy_Args :: struct {
 wp_fractional_scale_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Fractional_Scale_V1) {
     args := Wp_Fractional_Scale_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_FRACTIONAL_SCALE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 WP_FRACTIONAL_SCALE_V1_INTERFACE :: Interface_Descriptor.{

@@ -161,7 +161,6 @@ Wl_Keyboard_Release_Args :: struct {
 wl_keyboard_release :: (batch: *MessageBuilder, self: *Wl_Keyboard) {
     args := Wl_Keyboard_Release_Args.{};
     marshal(batch, self.id, WL_KEYBOARD_RELEASE, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 WL_KEYBOARD_INTERFACE :: Interface_Descriptor.{

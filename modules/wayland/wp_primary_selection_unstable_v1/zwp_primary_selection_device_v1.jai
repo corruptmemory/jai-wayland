@@ -87,7 +87,6 @@ zwp_primary_selection_device_v1_set_selection :: (batch: *MessageBuilder, self: 
 zwp_primary_selection_device_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Primary_Selection_Device_V1) {
     args := Zwp_Primary_Selection_Device_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_PRIMARY_SELECTION_DEVICE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 ZWP_PRIMARY_SELECTION_DEVICE_V1_INTERFACE :: Interface_Descriptor.{

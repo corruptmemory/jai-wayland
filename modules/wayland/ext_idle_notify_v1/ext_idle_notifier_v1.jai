@@ -66,7 +66,6 @@ Ext_Idle_Notifier_V1_Get_Input_Idle_Notification_Args :: struct {
 ext_idle_notifier_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Idle_Notifier_V1) {
     args := Ext_Idle_Notifier_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_IDLE_NOTIFIER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // create a notification object

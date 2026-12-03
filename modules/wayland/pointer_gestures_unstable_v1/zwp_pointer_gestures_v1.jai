@@ -98,7 +98,6 @@ zwp_pointer_gestures_v1_get_pinch_gesture :: (batch: *MessageBuilder, self: *Zwp
 zwp_pointer_gestures_v1_release :: (batch: *MessageBuilder, self: *Zwp_Pointer_Gestures_V1) {
     args := Zwp_Pointer_Gestures_V1_Release_Args.{};
     marshal(batch, self.id, ZWP_POINTER_GESTURES_V1_RELEASE, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // get hold gesture

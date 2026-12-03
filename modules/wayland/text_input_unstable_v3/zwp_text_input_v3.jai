@@ -333,7 +333,6 @@ Zwp_Text_Input_V3_Hide_Input_Panel_Args :: struct {
 zwp_text_input_v3_destroy :: (batch: *MessageBuilder, self: *Zwp_Text_Input_V3) {
     args := Zwp_Text_Input_V3_Destroy_Args.{};
     marshal(batch, self.id, ZWP_TEXT_INPUT_V3_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // Request text input to be enabled

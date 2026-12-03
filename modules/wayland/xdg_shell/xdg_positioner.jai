@@ -173,7 +173,6 @@ Xdg_Positioner_Set_Parent_Configure_Args :: struct {
 xdg_positioner_destroy :: (batch: *MessageBuilder, self: *Xdg_Positioner) {
     args := Xdg_Positioner_Destroy_Args.{};
     marshal(batch, self.id, XDG_POSITIONER_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set the size of the to-be positioned rectangle

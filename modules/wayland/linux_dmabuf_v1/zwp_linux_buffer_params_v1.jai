@@ -142,7 +142,6 @@ Zwp_Linux_Buffer_Params_V1_Create_Immed_Args :: struct {
 zwp_linux_buffer_params_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Linux_Buffer_Params_V1) {
     args := Zwp_Linux_Buffer_Params_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_LINUX_BUFFER_PARAMS_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // add a dmabuf to the temporary set

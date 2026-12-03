@@ -343,7 +343,6 @@ zwp_tablet_tool_v2_set_cursor :: (batch: *MessageBuilder, self: *Zwp_Tablet_Tool
 zwp_tablet_tool_v2_destroy :: (batch: *MessageBuilder, self: *Zwp_Tablet_Tool_V2) {
     args := Zwp_Tablet_Tool_V2_Destroy_Args.{};
     marshal(batch, self.id, ZWP_TABLET_TOOL_V2_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 ZWP_TABLET_TOOL_V2_INTERFACE :: Interface_Descriptor.{

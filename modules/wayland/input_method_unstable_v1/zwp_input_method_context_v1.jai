@@ -208,7 +208,6 @@ Zwp_Input_Method_Context_V1_Text_Direction_Args :: struct {
 zwp_input_method_context_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Input_Method_Context_V1) {
     args := Zwp_Input_Method_Context_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_INPUT_METHOD_CONTEXT_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // commit string

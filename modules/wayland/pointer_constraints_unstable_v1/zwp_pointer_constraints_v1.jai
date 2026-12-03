@@ -96,7 +96,6 @@ Zwp_Pointer_Constraints_V1_Confine_Pointer_Args :: struct {
 zwp_pointer_constraints_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Pointer_Constraints_V1) {
     args := Zwp_Pointer_Constraints_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_POINTER_CONSTRAINTS_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // lock pointer to a position

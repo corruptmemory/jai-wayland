@@ -67,7 +67,6 @@ Ext_Background_Effect_Surface_V1_Set_Blur_Region_Args :: struct {
 ext_background_effect_surface_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Background_Effect_Surface_V1) {
     args := Ext_Background_Effect_Surface_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_BACKGROUND_EFFECT_SURFACE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set blur region

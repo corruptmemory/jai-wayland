@@ -113,7 +113,6 @@ Ext_Foreign_Toplevel_Handle_V1_Destroy_Args :: struct {
 ext_foreign_toplevel_handle_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Foreign_Toplevel_Handle_V1) {
     args := Ext_Foreign_Toplevel_Handle_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_FOREIGN_TOPLEVEL_HANDLE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 EXT_FOREIGN_TOPLEVEL_HANDLE_V1_INTERFACE :: Interface_Descriptor.{

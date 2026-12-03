@@ -81,7 +81,6 @@ Wp_Commit_Timing_Manager_V1_Get_Timer_Args :: struct {
 wp_commit_timing_manager_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Commit_Timing_Manager_V1) {
     args := Wp_Commit_Timing_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_COMMIT_TIMING_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // request commit timer interface for surface

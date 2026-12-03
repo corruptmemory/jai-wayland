@@ -66,7 +66,6 @@ ext_foreign_toplevel_image_capture_source_manager_v1_create_source :: (batch: *M
 ext_foreign_toplevel_image_capture_source_manager_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Foreign_Toplevel_Image_Capture_Source_Manager_V1) {
     args := Ext_Foreign_Toplevel_Image_Capture_Source_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_FOREIGN_TOPLEVEL_IMAGE_CAPTURE_SOURCE_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 EXT_FOREIGN_TOPLEVEL_IMAGE_CAPTURE_SOURCE_MANAGER_V1_INTERFACE :: Interface_Descriptor.{

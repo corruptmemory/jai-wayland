@@ -111,7 +111,6 @@ Zwp_Linux_Surface_Synchronization_V1_Get_Release_Args :: struct {
 zwp_linux_surface_synchronization_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Linux_Surface_Synchronization_V1) {
     args := Zwp_Linux_Surface_Synchronization_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_LINUX_SURFACE_SYNCHRONIZATION_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set the acquire fence

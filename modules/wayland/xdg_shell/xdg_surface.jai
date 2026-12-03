@@ -157,7 +157,6 @@ Xdg_Surface_Ack_Configure_Args :: struct {
 xdg_surface_destroy :: (batch: *MessageBuilder, self: *Xdg_Surface) {
     args := Xdg_Surface_Destroy_Args.{};
     marshal(batch, self.id, XDG_SURFACE_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // assign the xdg_toplevel surface role

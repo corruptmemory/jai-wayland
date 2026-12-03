@@ -283,7 +283,6 @@ wl_pointer_set_cursor :: (batch: *MessageBuilder, self: *Wl_Pointer, serial: u32
 wl_pointer_release :: (batch: *MessageBuilder, self: *Wl_Pointer) {
     args := Wl_Pointer_Release_Args.{};
     marshal(batch, self.id, WL_POINTER_RELEASE, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 WL_POINTER_INTERFACE :: Interface_Descriptor.{

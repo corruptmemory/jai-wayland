@@ -60,7 +60,6 @@ Wp_Image_Description_Reference_V1_Destroy_Args :: struct {
 wp_image_description_reference_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Image_Description_Reference_V1) {
     args := Wp_Image_Description_Reference_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_IMAGE_DESCRIPTION_REFERENCE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 WP_IMAGE_DESCRIPTION_REFERENCE_V1_INTERFACE :: Interface_Descriptor.{

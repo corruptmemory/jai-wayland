@@ -57,7 +57,6 @@ Zxdg_Output_Manager_V1_Get_Xdg_Output_Args :: struct {
 zxdg_output_manager_v1_destroy :: (batch: *MessageBuilder, self: *Zxdg_Output_Manager_V1) {
     args := Zxdg_Output_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, ZXDG_OUTPUT_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // create an xdg output from a wl_output

@@ -138,7 +138,6 @@ Zwp_Tablet_Pad_Group_V2_Destroy_Args :: struct {
 zwp_tablet_pad_group_v2_destroy :: (batch: *MessageBuilder, self: *Zwp_Tablet_Pad_Group_V2) {
     args := Zwp_Tablet_Pad_Group_V2_Destroy_Args.{};
     marshal(batch, self.id, ZWP_TABLET_PAD_GROUP_V2_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 ZWP_TABLET_PAD_GROUP_V2_INTERFACE :: Interface_Descriptor.{

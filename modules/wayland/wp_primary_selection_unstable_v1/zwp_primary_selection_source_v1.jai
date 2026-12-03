@@ -88,7 +88,6 @@ zwp_primary_selection_source_v1_offer :: (batch: *MessageBuilder, self: *Zwp_Pri
 zwp_primary_selection_source_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Primary_Selection_Source_V1) {
     args := Zwp_Primary_Selection_Source_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_PRIMARY_SELECTION_SOURCE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 ZWP_PRIMARY_SELECTION_SOURCE_V1_INTERFACE :: Interface_Descriptor.{

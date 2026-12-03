@@ -110,7 +110,6 @@ Wp_Linux_Drm_Syncobj_Surface_V1_Set_Release_Point_Args :: struct {
 wp_linux_drm_syncobj_surface_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Linux_Drm_Syncobj_Surface_V1) {
     args := Wp_Linux_Drm_Syncobj_Surface_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_LINUX_DRM_SYNCOBJ_SURFACE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set the acquire timeline point

@@ -95,7 +95,6 @@ Ext_Background_Effect_Manager_V1_Get_Background_Effect_Args :: struct {
 ext_background_effect_manager_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Background_Effect_Manager_V1) {
     args := Ext_Background_Effect_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_BACKGROUND_EFFECT_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // get a background effects object

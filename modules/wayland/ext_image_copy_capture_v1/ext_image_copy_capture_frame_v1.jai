@@ -144,7 +144,6 @@ Ext_Image_Copy_Capture_Frame_V1_Capture_Args :: struct {
 ext_image_copy_capture_frame_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Image_Copy_Capture_Frame_V1) {
     args := Ext_Image_Copy_Capture_Frame_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_IMAGE_COPY_CAPTURE_FRAME_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // attach buffer to session

@@ -79,7 +79,6 @@ Wp_Color_Management_Surface_V1_Unset_Image_Description_Args :: struct {
 wp_color_management_surface_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Color_Management_Surface_V1) {
     args := Wp_Color_Management_Surface_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_COLOR_MANAGEMENT_SURFACE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set the surface image description

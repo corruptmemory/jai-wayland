@@ -134,7 +134,6 @@ Wl_Touch_Release_Args :: struct {
 wl_touch_release :: (batch: *MessageBuilder, self: *Wl_Touch) {
     args := Wl_Touch_Release_Args.{};
     marshal(batch, self.id, WL_TOUCH_RELEASE, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 WL_TOUCH_INTERFACE :: Interface_Descriptor.{

@@ -148,7 +148,6 @@ xdg_activation_token_v1_commit :: (batch: *MessageBuilder, self: *Xdg_Activation
 xdg_activation_token_v1_destroy :: (batch: *MessageBuilder, self: *Xdg_Activation_Token_V1) {
     args := Xdg_Activation_Token_V1_Destroy_Args.{};
     marshal(batch, self.id, XDG_ACTIVATION_TOKEN_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 XDG_ACTIVATION_TOKEN_V1_INTERFACE :: Interface_Descriptor.{

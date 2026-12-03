@@ -80,7 +80,6 @@ Wp_Security_Context_Manager_V1_Create_Listener_Args :: struct {
 wp_security_context_manager_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Security_Context_Manager_V1) {
     args := Wp_Security_Context_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_SECURITY_CONTEXT_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // create a new security context

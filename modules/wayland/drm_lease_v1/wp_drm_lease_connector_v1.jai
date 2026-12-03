@@ -107,7 +107,6 @@ Wp_Drm_Lease_Connector_V1_Destroy_Args :: struct {
 wp_drm_lease_connector_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Drm_Lease_Connector_V1) {
     args := Wp_Drm_Lease_Connector_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_DRM_LEASE_CONNECTOR_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 WP_DRM_LEASE_CONNECTOR_V1_INTERFACE :: Interface_Descriptor.{

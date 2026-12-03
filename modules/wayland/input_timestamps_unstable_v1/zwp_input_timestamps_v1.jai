@@ -71,7 +71,6 @@ Zwp_Input_Timestamps_V1_Destroy_Args :: struct {
 zwp_input_timestamps_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Input_Timestamps_V1) {
     args := Zwp_Input_Timestamps_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_INPUT_TIMESTAMPS_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 ZWP_INPUT_TIMESTAMPS_V1_INTERFACE :: Interface_Descriptor.{

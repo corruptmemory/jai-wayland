@@ -79,7 +79,6 @@ Zwp_Tablet_Seat_V1_Destroy_Args :: struct {
 zwp_tablet_seat_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Tablet_Seat_V1) {
     args := Zwp_Tablet_Seat_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_TABLET_SEAT_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 ZWP_TABLET_SEAT_V1_INTERFACE :: Interface_Descriptor.{

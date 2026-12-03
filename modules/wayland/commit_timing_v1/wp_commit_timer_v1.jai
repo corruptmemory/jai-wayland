@@ -88,7 +88,6 @@ wp_commit_timer_v1_set_timestamp :: (batch: *MessageBuilder, self: *Wp_Commit_Ti
 wp_commit_timer_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Commit_Timer_V1) {
     args := Wp_Commit_Timer_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_COMMIT_TIMER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 WP_COMMIT_TIMER_V1_INTERFACE :: Interface_Descriptor.{

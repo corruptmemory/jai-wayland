@@ -164,7 +164,6 @@ wl_data_offer_receive :: (batch: *MessageBuilder, self: *Wl_Data_Offer, mime_typ
 wl_data_offer_destroy :: (batch: *MessageBuilder, self: *Wl_Data_Offer) {
     args := Wl_Data_Offer_Destroy_Args.{};
     marshal(batch, self.id, WL_DATA_OFFER_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // the offer will no longer be used

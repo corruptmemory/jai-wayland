@@ -70,7 +70,6 @@ Wp_Pointer_Warp_V1_Warp_Pointer_Args :: struct {
 wp_pointer_warp_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Pointer_Warp_V1) {
     args := Wp_Pointer_Warp_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_POINTER_WARP_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // reposition the pointer

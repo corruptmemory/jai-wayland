@@ -72,7 +72,6 @@ Wl_Region_Subtract_Args :: struct {
 wl_region_destroy :: (batch: *MessageBuilder, self: *Wl_Region) {
     args := Wl_Region_Destroy_Args.{};
     marshal(batch, self.id, WL_REGION_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // add rectangle to region

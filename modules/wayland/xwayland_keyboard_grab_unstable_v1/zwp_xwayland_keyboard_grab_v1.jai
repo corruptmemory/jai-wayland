@@ -50,7 +50,6 @@ Zwp_Xwayland_Keyboard_Grab_V1_Destroy_Args :: struct {
 zwp_xwayland_keyboard_grab_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Xwayland_Keyboard_Grab_V1) {
     args := Zwp_Xwayland_Keyboard_Grab_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_XWAYLAND_KEYBOARD_GRAB_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 ZWP_XWAYLAND_KEYBOARD_GRAB_V1_INTERFACE :: Interface_Descriptor.{

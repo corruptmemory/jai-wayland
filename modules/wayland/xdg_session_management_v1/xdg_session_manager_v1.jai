@@ -90,7 +90,6 @@ Xdg_Session_Manager_V1_Get_Session_Args :: struct {
 xdg_session_manager_v1_destroy :: (batch: *MessageBuilder, self: *Xdg_Session_Manager_V1) {
     args := Xdg_Session_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, XDG_SESSION_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // create or restore a session

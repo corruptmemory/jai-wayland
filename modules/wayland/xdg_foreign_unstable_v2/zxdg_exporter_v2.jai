@@ -64,7 +64,6 @@ Zxdg_Exporter_V2_Export_Toplevel_Args :: struct {
 zxdg_exporter_v2_destroy :: (batch: *MessageBuilder, self: *Zxdg_Exporter_V2) {
     args := Zxdg_Exporter_V2_Destroy_Args.{};
     marshal(batch, self.id, ZXDG_EXPORTER_V2_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // export a toplevel surface

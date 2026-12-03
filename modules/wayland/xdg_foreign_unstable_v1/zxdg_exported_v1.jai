@@ -70,7 +70,6 @@ Zxdg_Exported_V1_Destroy_Args :: struct {
 zxdg_exported_v1_destroy :: (batch: *MessageBuilder, self: *Zxdg_Exported_V1) {
     args := Zxdg_Exported_V1_Destroy_Args.{};
     marshal(batch, self.id, ZXDG_EXPORTED_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 ZXDG_EXPORTED_V1_INTERFACE :: Interface_Descriptor.{

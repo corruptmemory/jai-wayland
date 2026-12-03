@@ -109,7 +109,6 @@ Xdg_Wm_Base_Pong_Args :: struct {
 xdg_wm_base_destroy :: (batch: *MessageBuilder, self: *Xdg_Wm_Base) {
     args := Xdg_Wm_Base_Destroy_Args.{};
     marshal(batch, self.id, XDG_WM_BASE_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // create a positioner object

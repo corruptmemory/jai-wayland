@@ -187,7 +187,6 @@ wl_data_device_set_selection :: (batch: *MessageBuilder, self: *Wl_Data_Device, 
 wl_data_device_release :: (batch: *MessageBuilder, self: *Wl_Data_Device) {
     args := Wl_Data_Device_Release_Args.{};
     marshal(batch, self.id, WL_DATA_DEVICE_RELEASE, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 WL_DATA_DEVICE_INTERFACE :: Interface_Descriptor.{

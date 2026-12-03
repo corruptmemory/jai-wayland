@@ -67,7 +67,6 @@ Wp_Alpha_Modifier_Surface_V1_Set_Multiplier_Args :: struct {
 wp_alpha_modifier_surface_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Alpha_Modifier_Surface_V1) {
     args := Wp_Alpha_Modifier_Surface_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_ALPHA_MODIFIER_SURFACE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // specify the alpha multiplier

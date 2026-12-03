@@ -75,7 +75,6 @@ Wp_Tearing_Control_Manager_V1_Get_Tearing_Control_Args :: struct {
 wp_tearing_control_manager_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Tearing_Control_Manager_V1) {
     args := Wp_Tearing_Control_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_TEARING_CONTROL_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // extend surface interface for tearing control

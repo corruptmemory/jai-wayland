@@ -85,7 +85,6 @@ Xdg_Toplevel_Icon_Manager_V1_Set_Icon_Args :: struct {
 xdg_toplevel_icon_manager_v1_destroy :: (batch: *MessageBuilder, self: *Xdg_Toplevel_Icon_Manager_V1) {
     args := Xdg_Toplevel_Icon_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, XDG_TOPLEVEL_ICON_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // create a new icon instance

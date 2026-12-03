@@ -104,7 +104,6 @@ Ext_Image_Copy_Capture_Cursor_Session_V1_Get_Capture_Session_Args :: struct {
 ext_image_copy_capture_cursor_session_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Image_Copy_Capture_Cursor_Session_V1) {
     args := Ext_Image_Copy_Capture_Cursor_Session_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_IMAGE_COPY_CAPTURE_CURSOR_SESSION_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // get image copy capturer session

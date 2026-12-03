@@ -149,7 +149,6 @@ Wp_Cursor_Shape_Device_V1_Set_Shape_Args :: struct {
 wp_cursor_shape_device_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Cursor_Shape_Device_V1) {
     args := Wp_Cursor_Shape_Device_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_CURSOR_SHAPE_DEVICE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set device cursor to the shape

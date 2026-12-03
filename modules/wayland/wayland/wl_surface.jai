@@ -206,7 +206,6 @@ Wl_Surface_Offset_Args :: struct {
 wl_surface_destroy :: (batch: *MessageBuilder, self: *Wl_Surface) {
     args := Wl_Surface_Destroy_Args.{};
     marshal(batch, self.id, WL_SURFACE_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // set the surface contents

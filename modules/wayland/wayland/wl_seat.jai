@@ -154,7 +154,6 @@ wl_seat_get_touch :: (batch: *MessageBuilder, self: *Wl_Seat, new_id: u32) {
 wl_seat_release :: (batch: *MessageBuilder, self: *Wl_Seat) {
     args := Wl_Seat_Release_Args.{};
     marshal(batch, self.id, WL_SEAT_RELEASE, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 WL_SEAT_INTERFACE :: Interface_Descriptor.{

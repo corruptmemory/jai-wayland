@@ -86,7 +86,6 @@ Wl_Subcompositor_Get_Subsurface_Args :: struct {
 wl_subcompositor_destroy :: (batch: *MessageBuilder, self: *Wl_Subcompositor) {
     args := Wl_Subcompositor_Destroy_Args.{};
     marshal(batch, self.id, WL_SUBCOMPOSITOR_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // give a surface the role sub-surface

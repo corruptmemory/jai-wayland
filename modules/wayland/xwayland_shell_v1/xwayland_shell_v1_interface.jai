@@ -75,7 +75,6 @@ Xwayland_Shell_V1_Get_Xwayland_Surface_Args :: struct {
 xwayland_shell_v1_destroy :: (batch: *MessageBuilder, self: *Xwayland_Shell_V1) {
     args := Xwayland_Shell_V1_Destroy_Args.{};
     marshal(batch, self.id, XWAYLAND_SHELL_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // assign the xwayland_surface surface role

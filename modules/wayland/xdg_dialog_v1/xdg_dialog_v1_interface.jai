@@ -67,7 +67,6 @@ Xdg_Dialog_V1_Unset_Modal_Args :: struct {
 xdg_dialog_v1_destroy :: (batch: *MessageBuilder, self: *Xdg_Dialog_V1) {
     args := Xdg_Dialog_V1_Destroy_Args.{};
     marshal(batch, self.id, XDG_DIALOG_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // mark dialog as modal

@@ -80,7 +80,6 @@ Zwp_Linux_Explicit_Synchronization_V1_Get_Synchronization_Args :: struct {
 zwp_linux_explicit_synchronization_v1_destroy :: (batch: *MessageBuilder, self: *Zwp_Linux_Explicit_Synchronization_V1) {
     args := Zwp_Linux_Explicit_Synchronization_V1_Destroy_Args.{};
     marshal(batch, self.id, ZWP_LINUX_EXPLICIT_SYNCHRONIZATION_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // extend surface interface for explicit synchronization

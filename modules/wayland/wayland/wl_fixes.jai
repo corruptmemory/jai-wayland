@@ -58,7 +58,6 @@ Wl_Fixes_Destroy_Registry_Args :: struct {
 wl_fixes_destroy :: (batch: *MessageBuilder, self: *Wl_Fixes) {
     args := Wl_Fixes_Destroy_Args.{};
     marshal(batch, self.id, WL_FIXES_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // destroy a wl_registry

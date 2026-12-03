@@ -60,7 +60,6 @@ Wp_Single_Pixel_Buffer_Manager_V1_Create_U32_Rgba_Buffer_Args :: struct {
 wp_single_pixel_buffer_manager_v1_destroy :: (batch: *MessageBuilder, self: *Wp_Single_Pixel_Buffer_Manager_V1) {
     args := Wp_Single_Pixel_Buffer_Manager_V1_Destroy_Args.{};
     marshal(batch, self.id, WP_SINGLE_PIXEL_BUFFER_MANAGER_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 // create a 1×1 buffer from 32-bit RGBA values

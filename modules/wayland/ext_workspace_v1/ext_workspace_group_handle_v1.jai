@@ -143,7 +143,6 @@ ext_workspace_group_handle_v1_create_workspace :: (batch: *MessageBuilder, self:
 ext_workspace_group_handle_v1_destroy :: (batch: *MessageBuilder, self: *Ext_Workspace_Group_Handle_V1) {
     args := Ext_Workspace_Group_Handle_V1_Destroy_Args.{};
     marshal(batch, self.id, EXT_WORKSPACE_GROUP_HANDLE_V1_DESTROY, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 EXT_WORKSPACE_GROUP_HANDLE_V1_INTERFACE :: Interface_Descriptor.{

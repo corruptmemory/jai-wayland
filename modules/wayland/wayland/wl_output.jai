@@ -182,7 +182,6 @@ Wl_Output_Release_Args :: struct {
 wl_output_release :: (batch: *MessageBuilder, self: *Wl_Output) {
     args := Wl_Output_Release_Args.{};
     marshal(batch, self.id, WL_OUTPUT_RELEASE, *args);
-    // TODO(Phase 4): destroy_proxy(self);
 }
 
 WL_OUTPUT_INTERFACE :: Interface_Descriptor.{
