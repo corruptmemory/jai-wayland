@@ -274,7 +274,7 @@ maybe_add_enumeration_wrapper :: (builder: *String_Builder, function: *Function)
 
     append(builder, "    data = NewArray(count, ");
     print_type_to_builder(builder, data_arg.type.pointer_to, null);
-    append(builder, ", initialized = false);\n");
+    append(builder, ", initialize = false);\n");
 
     print_call();
 
