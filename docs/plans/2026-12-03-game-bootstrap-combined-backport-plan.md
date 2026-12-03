@@ -347,9 +347,10 @@ Safety rules, for every step:
 
 ---
 
-## Decisions left open for Jim (the executor does not decide these)
+## Decisions (Jim, 2026-12-03)
 
-- Whether this branch replaces A and B (delete both after merge) is his call.
-- `discover_globals`' public signature changes. The alternative is to delete the connection-level overload and have `hello_globals` use a session.
-- Task 9 touches 154 generated files for a one-line deletion each. It can be dropped without affecting any other task.
-- Touch is included in the burst capture though the request named keyboard, pointer and data device.
+- This branch replaces A and B; both are deleted after the merge.
+- `discover_globals` takes the caller's `ReceiveBuffer` and returns `ok` (Task 6 as written).
+- Task 9 runs: the stale TODO is removed from the 154 generated files in its own commit.
+- `zombie_test` is renamed `session_test` (Task 4).
+- Touch is included in the burst capture (Task 7).
