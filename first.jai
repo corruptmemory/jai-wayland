@@ -73,9 +73,9 @@ build :: () {
             // imports need the modules/-first path, as pacing_test's do.
             build_and_run_test("input_tests", "input_tests", "tests/input_test.jai", "build_tests", upstream_import_path());
             set_build_options_dc(.{do_output=false});
-          case "zombie_test";
+          case "session_test";
             // Imports wayland and Wayland_Support by name, as input_test does.
-            build_and_run_test("zombie_tests", "zombie_tests", "tests/zombie_test.jai", "build_tests", upstream_import_path());
+            build_and_run_test("session_tests", "session_tests", "tests/session_test.jai", "build_tests", upstream_import_path());
             set_build_options_dc(.{do_output=false});
           case "marshal_test";
             build_and_run_test("marshal_tests", "marshal_tests", "tests/marshal_test.jai", "build_tests");
@@ -248,7 +248,7 @@ build :: () {
             );
             set_build_options_dc(.{do_output=false});
           case;
-            compiler_report(tprint("Unknown argument '%'. Valid options: 'compile_only' (build-only modifier, precedes a target), 'test', 'gen_test', 'generate', 'compile_test', 'wire_test', 'xkb_test', 'dmabuf_test', 'registry_test', 'gpu_test', 'syncobj_test', 'pacing_test', 'gl_picker_test', 'input_test', 'zombie_test', 'marshal_test', 'unmarshal_test', 'hello_screens', 'hello_globals', 'hello_shim_registry', 'hello_window', 'dump_keymap', 'headless_gl', 'headless_vulkan', 'headless_vulkan_dmabuf', 'headless_cross_gpu', 'hello_dmabuf', 'hello_gl', 'hello_vulkan_dmabuf', 'hello_vkwl_swapchain', 'x11_smoke', 'hello_x11_gl', 'hello_simp', 'hello_clipboard', 'invaders', 'skeletal_animation', 'getrect_example', 'getrect_lh_example', 'treemap', 'codex_view', 'simp_example', 'simp_multiple_windows', 'simp_render_to_texture'.\n", arg));
+            compiler_report(tprint("Unknown argument '%'. Valid options: 'compile_only' (build-only modifier, precedes a target), 'test', 'gen_test', 'generate', 'compile_test', 'wire_test', 'xkb_test', 'dmabuf_test', 'registry_test', 'gpu_test', 'syncobj_test', 'pacing_test', 'gl_picker_test', 'input_test', 'session_test', 'marshal_test', 'unmarshal_test', 'hello_screens', 'hello_globals', 'hello_shim_registry', 'hello_window', 'dump_keymap', 'headless_gl', 'headless_vulkan', 'headless_vulkan_dmabuf', 'headless_cross_gpu', 'hello_dmabuf', 'hello_gl', 'hello_vulkan_dmabuf', 'hello_vkwl_swapchain', 'x11_smoke', 'hello_x11_gl', 'hello_simp', 'hello_clipboard', 'invaders', 'skeletal_animation', 'getrect_example', 'getrect_lh_example', 'treemap', 'codex_view', 'simp_example', 'simp_multiple_windows', 'simp_render_to_texture'.\n", arg));
         }
     }
 }

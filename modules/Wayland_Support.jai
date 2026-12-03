@@ -2514,16 +2514,18 @@ wl_pump :: (blocking: bool) {
 // the pump would handle it.
 //
 // It reads header.payload and POPS the fds of every message it routes, keeping
-// the in_fds FIFO in step. A late event to an object this client destroyed
-// never gets here: both readers of the session buffer (wl_pump and the
-// `for session()` expansion) drain it first as a zombie (Wl.drain_zombie_message),
-// closing its fds. Any other message no record owns is dropped without popping;
-// the live objects whose events carry fds (keyboards, our clipboard source) have
-// records here, and a dmabuf feedback's own drain decodes it while it lives. It
-// NEVER consumes message bytes (the
-// caller's defer does) and NEVER starts a roundtrip or reads the socket: no
-// `for session()` helper, no wayland_receive, no wl_pump, here or in any handler
-// it calls, because it runs from inside those drains.
+// the in_fds FIFO in step. A late event to a destroyed object still in the
+// session's zombie table never gets here: both readers of the session buffer
+// (wl_pump and the `for session()` expansion) drain it as a zombie
+// (Wl.drain_zombie_message), closing its fds, before handing a message to the
+// router. Any other message no record owns is dropped without popping,
+// including a late event to a zombie a full table forgot; the live objects
+// whose events carry fds (keyboards, our clipboard source) have records here,
+// and a dmabuf feedback's own drain decodes it while it lives.
+// It NEVER consumes message bytes (the caller's defer does) and NEVER starts a
+// roundtrip or reads the socket: no `for session()` helper, no wayland_receive,
+// no wl_pump, here or in any handler it calls, because it runs from inside
+// those drains.
 //
 // Returns whether a handler took the message, and whether the message should stop
 // a BLOCKING pump wait (frame callback fired, slot buffer freed, size changed,

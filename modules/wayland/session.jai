@@ -69,8 +69,8 @@ find_zombie :: (session: *WaylandSession, id: u32) -> s32 {
 // handling. A wl_display.delete_id naming a zombie retires it and returns false:
 // the message is still the reader's. A message addressed to a zombie is decoded
 // by the zombie's kind, which pops its fds from session.recv, those fds are
-// closed, and it returns true: the reader skips the message. Anything else
-// returns false.
+// closed (a pop that found the FIFO empty has logged and closes nothing), and
+// it returns true: the reader skips the message. Anything else returns false.
 drain_zombie_message :: (session: *WaylandSession, header: *WaylandMessageHeader) -> bool {
     if session.zombie_count == 0  return false;
 
@@ -87,11 +87,11 @@ drain_zombie_message :: (session: *WaylandSession, header: *WaylandMessageHeader
       case .DMABUF_FEEDBACK;
         event: Zwp_Linux_Dmabuf_Feedback_V1_Event;
         unmarshal_event(*event, header.opcode, header.payload, *session.recv);
-        if event.kind == .FORMAT_TABLE  close(cast(s32) event.format_table.fd);
+        if event.kind == .FORMAT_TABLE && event.format_table.fd >= 0  close(cast(s32) event.format_table.fd);
       case .DATA_SOURCE;
         event: Wl_Data_Source_Event;
         unmarshal_event(*event, header.opcode, header.payload, *session.recv);
-        if event.kind == .SEND  close(cast(s32) event.send.fd);
+        if event.kind == .SEND && event.send.fd >= 0  close(cast(s32) event.send.fd);
     }
     return true;
 }

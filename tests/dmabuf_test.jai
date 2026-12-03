@@ -8,6 +8,7 @@ Wayland :: #import,dir "../modules/wayland";
 Socket  :: #import "Socket";
 #load "fixtures/receive_timeout.jai";
 #load "fixtures/write_only_memfd.jai";
+#load "fixtures/open_fds.jai";
 
 main :: () {
     print("=== Dmabuf Tests ===\n\n");
@@ -19,6 +20,7 @@ main :: () {
     test_mmap_fd_readonly_refuses_short_file();
     test_format_table_short_file_is_an_error();
     test_format_table_mmap_failure_is_an_error();
+    test_default_feedback_destroy_records_zombie();
 
     print("\n=== All dmabuf tests passed ===\n");
 }
@@ -265,6 +267,56 @@ test_format_table_mmap_failure_is_an_error :: () {
     assert(fcntl(fd, F_GETFD) == -1, "the format-table fd (%) is still open", fd);
 
     print("  PASS: format_table_mmap_failure_is_an_error\n");
+}
+
+// get_default_dmabuf_feedback destroys its feedback once the roundtrip is done
+// and records it as a DMABUF_FEEDBACK zombie, so a late format_table sent to it
+// is closed rather than stranded.
+test_default_feedback_destroy_records_zombie :: () {
+    FEEDBACK_ID : u32 : 50;
+    SYNC_ID     : u32 : 51;
+
+    sv: [2] s32;
+    rc := Socket.socketpair(Socket.AF_LOCAL, .STREAM, cast(Socket.IPPROTO) 0, *sv);
+    assert(rc == 0, "socketpair failed, errno=%", errno());
+    defer { close(sv[0]); close(sv[1]); }
+
+    server := Wayland.Connection.{ socket_fd = sv[0], next_id = 2 };
+    batch: Wayland.MessageBuilder;
+    feedback_done := Feedback_Done_Args.{};
+    Wayland.marshal(*batch, FEEDBACK_ID, Wayland.ZWP_LINUX_DMABUF_FEEDBACK_V1_DONE, *feedback_done);
+    sync_done := Sync_Done_Args.{ callback_data = 0 };
+    Wayland.marshal(*batch, SYNC_ID, Wayland.WL_CALLBACK_DONE, *sync_done);
+    assert(Wayland.wayland_send(*server, *batch), "setup: the fake compositor's send failed");
+
+    sess: Wayland.WaylandSession;
+    sess.conn.socket_fd = sv[1];
+    sess.conn.next_id   = FEEDBACK_ID;
+    set_receive_timeout(sv[1], 2);
+    array_add(*sess.globals, .{ name = 7, interface_name = "zwp_linux_dmabuf_v1", version = 4 });
+    defer array_free(sess.globals);
+
+    dmabuf := Wayland.Zwp_Linux_Dmabuf_V1.{ id = 6 };
+    fd_baseline := count_open_fds();
+    rec: Log_Recorder;
+    defer free_log_recorder(*rec);
+    ok: bool;
+    ctx := context;
+    ctx.wayland_session = *sess;
+    ctx.logger          = record_log;
+    ctx.logger_data     = *rec;
+    push_context ctx {
+        _, ok = Wayland.get_default_dmabuf_feedback(*dmabuf);
+    }
+
+    assert(ok, "the default feedback roundtrip did not complete");
+    assert(rec.errors.count == 0, "the roundtrip logged % error(s), first: %", rec.errors.count, ifx rec.errors.count then rec.errors[0] else "");
+    assert(count_open_fds() == fd_baseline, "open fds: % -> %", fd_baseline, count_open_fds());
+    index := Wayland.find_zombie(*sess, FEEDBACK_ID);
+    assert(index >= 0, "the destroyed default feedback was not recorded as a zombie");
+    assert(sess.zombies[index].kind == .DMABUF_FEEDBACK, "the zombie's kind is %, want DMABUF_FEEDBACK", sess.zombies[index].kind);
+
+    print("  PASS: default_feedback_destroy_records_zombie\n");
 }
 
 #scope_file
