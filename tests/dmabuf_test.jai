@@ -3,6 +3,7 @@
 
 #import "Basic";
 #import "POSIX";
+#import "String";
 Wayland :: #import,dir "../modules/wayland";
 Socket  :: #import "Socket";
 #load "fixtures/receive_timeout.jai";
@@ -14,6 +15,8 @@ main :: () {
     test_format_table_parse_keeps_high_word();
     test_feedback_collector_routes_foreign_fd_message();
     test_dev_major_minor_decodes_linux_dev_t();
+    test_mmap_fd_readonly_refuses_short_file();
+    test_format_table_short_file_is_an_error();
 
     print("\n=== All dmabuf tests passed ===\n");
 }
@@ -188,4 +191,71 @@ test_feedback_collector_routes_foreign_fd_message :: () {
            "fd FIFO not drained: read % of %", sess.recv.in_fds_read, sess.recv.in_fds_count);
 
     print("  PASS: feedback_collector_routes_foreign_fd_message\n");
+}
+
+// A received fd is mapped only when the file holds at least the size its message
+// advertises. An fd out of step with its message is usually a shorter file, and
+// touching a mapping past the file's last page is SIGBUS.
+test_mmap_fd_readonly_refuses_short_file :: () {
+    bytes: [16] u8;
+    fd := make_memfd_with(bytes);
+
+    data, ok, file_size := Wayland.mmap_fd_readonly(fd, 16);
+    assert(ok && data != null && file_size == 16, "a 16-byte file at size 16: ok=% data=% file_size=%", ok, data, file_size);
+    munmap(data, 16);
+
+    data, ok, file_size = Wayland.mmap_fd_readonly(fd, 8192);
+    assert(!ok && data == null && file_size == 16, "a 16-byte file at size 8192: ok=% data=% file_size=%", ok, data, file_size);
+
+    close(fd);
+    data, ok, file_size = Wayland.mmap_fd_readonly(fd, 16);
+    assert(!ok && file_size == -1, "a closed fd: ok=% file_size=%", ok, file_size);
+
+    print("  PASS: mmap_fd_readonly_refuses_short_file\n");
+}
+
+// A format table shorter than its advertised size is refused and logged, and the
+// fd is closed all the same.
+test_format_table_short_file_is_an_error :: () {
+    bytes: [16] u8;
+    fd := make_memfd_with(bytes);
+
+    rec: Log_Recorder;
+    defer free_log_recorder(*rec);
+    out: [..] Wayland.Format_Modifier;
+    ctx := context;
+    ctx.logger      = record_log;
+    ctx.logger_data = *rec;
+    push_context ctx {
+        Wayland.append_feedback_format_table(*out, cast(Wayland.Fd) fd, 8192);
+    }
+
+    assert(out.count == 0, "a refused table added % entries", out.count);
+    assert(rec.errors.count == 1, "a short format table should log exactly one error, logged %", rec.errors.count);
+    assert(contains(rec.errors[0], "16") && contains(rec.errors[0], "8192"),
+           "the error should name both sizes: %", rec.errors[0]);
+    assert(fcntl(fd, F_GETFD) == -1, "the format-table fd (%) is still open", fd);
+
+    print("  PASS: format_table_short_file_is_an_error\n");
+}
+
+#scope_file
+
+// Collects every .ERROR and .WARNING message logged while it is the context logger.
+Log_Recorder :: struct {
+    errors:   [..] string;
+    warnings: [..] string;
+}
+
+record_log :: (message: string, data: *void, info: Log_Info) {
+    rec := cast(*Log_Recorder) data;
+    if info.common_flags & .ERROR         array_add(*rec.errors,   copy_string(message));
+    else if info.common_flags & .WARNING  array_add(*rec.warnings, copy_string(message));
+}
+
+free_log_recorder :: (rec: *Log_Recorder) {
+    for rec.errors    free(it);
+    for rec.warnings  free(it);
+    array_free(rec.errors);
+    array_free(rec.warnings);
 }

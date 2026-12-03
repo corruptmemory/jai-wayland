@@ -194,15 +194,24 @@ collect_dmabuf_feedback :: (feedback: Zwp_Linux_Dmabuf_Feedback_V1, sync_id: u32
     return info, info.complete;
 }
 
+// Maps the SIZE-byte format table a dmabuf feedback sent in FD and appends its
+// (format, modifier) entries to OUT. Closes FD. A table that cannot be read is
+// logged as an error and adds nothing.
 append_feedback_format_table :: (out: *[..] Format_Modifier, fd: Fd, size: u32) {
-    if size == 0 {
-        close(cast(s32) fd);
+    defer close(cast(s32) fd);
+    if size == 0  return;
+
+    data, mapped, file_size := mmap_fd_readonly(cast(s32) fd, size);
+    if !mapped {
+        err := errno();
+        if file_size < 0
+            log_error("Wayland dmabuf format table: fstat of fd % failed (errno=%); table ignored", fd, err);
+        else if file_size < size
+            log_error("Wayland dmabuf format table: fd % holds % bytes, fewer than the advertised %; table ignored", fd, file_size, size);
+        else
+            log_error("Wayland dmabuf format table: mmap of % bytes from fd % failed (errno=%); table ignored", size, fd, err);
         return;
     }
-
-    data := mmap(null, cast(u64) size, PROT_READ, MAP_PRIVATE, cast(s32) fd, 0);
-    close(cast(s32) fd);
-    if data == cast(*void) -1  return;
     defer munmap(data, cast(u64) size);
 
     bytes := cast(*u8) data;

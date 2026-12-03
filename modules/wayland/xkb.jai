@@ -58,18 +58,25 @@ keysym_is_ascii :: inline (keysym: u32) -> bool {
     return keysym >= 0x20 && keysym <= 0x7e;
 }
 
-// mmap a keymap fd and parse it. Caller should close the fd when done.
-parse_keymap_fd :: (fd: Fd, size: u32) -> Keymap, bool {
-    if size == 0  return .{}, false;
-    data := mmap(null, cast(u64) size, PROT_READ, MAP_PRIVATE, cast(s32) fd, 0);
-    if data == cast(*void) -1  return .{}, false;
+// Maps the SIZE-byte keymap a wl_keyboard.keymap event sent in FD and parses
+// it. Does not close FD; the caller does. When OK is false, FAILURE (temp
+// storage) names the cause: an empty keymap, a file shorter than SIZE, or a
+// failed fstat or mmap with its errno.
+parse_keymap_fd :: (fd: Fd, size: u32) -> keymap: Keymap, ok: bool, failure: string {
+    if size == 0  return .{}, false, "the keymap is empty (size 0)";
+    data, mapped, file_size := mmap_fd_readonly(cast(s32) fd, size);
+    if !mapped {
+        if file_size < 0     return .{}, false, tprint("fstat of keymap fd % failed (errno=%)", fd, errno());
+        if file_size < size  return .{}, false, tprint("keymap fd % holds % bytes, fewer than the advertised %", fd, file_size, size);
+        return .{}, false, tprint("mmap of % bytes from keymap fd % failed (errno=%)", size, fd, errno());
+    }
     defer munmap(data, cast(u64) size);
 
     text := string.{ data = cast(*u8) data, count = cast(s64) size };
     // Strip null terminator if present
     if text.count > 0 && text.data[text.count - 1] == 0  text.count -= 1;
 
-    return parse_xkb_keymap(text), true;
+    return parse_xkb_keymap(text), true, "";
 }
 
 #scope_file

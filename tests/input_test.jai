@@ -6,6 +6,7 @@
 
 #import "Basic";
 #import "POSIX";
+#import "String";
 Input   :: #import "Input";
 // By NAME, not #import,dir: Input reaches wayland by name through
 // Wayland_Support, and a second, directory-imported instance would declare the
@@ -27,6 +28,8 @@ main :: () {
     test_keyboards_info_no_keymap_is_a_warning();
     test_pump_keymap_change_to_no_keymap_is_a_warning();
     test_pump_keymap_mmap_failure_is_an_error();
+    test_pump_keymap_short_file_is_an_error();
+    test_keyboards_info_short_keymap_is_an_error();
 
     print("\n=== All input tests passed ===\n");
 }
@@ -136,8 +139,9 @@ test_pump_keymap_change_to_no_keymap_is_a_warning :: () {
     print("  PASS: pump_keymap_change_to_no_keymap_is_a_warning\n");
 }
 
-// An XKB_V1 keymap whose mmap fails (a pipe cannot be mapped) is an error, logged
-// with errno whether or not key logging is on, and the old keymap stops being used.
+// An XKB_V1 keymap on a pipe cannot be mapped: fstat gives a pipe size 0, so it is
+// refused as shorter than its advertised size. One error, logged whether or not key
+// logging is on, and the old keymap stops being used.
 test_pump_keymap_mmap_failure_is_an_error :: () {
     pipe_fds: [2] s32;
     rc := pipe(*pipe_fds);
@@ -165,6 +169,63 @@ test_pump_keymap_mmap_failure_is_an_error :: () {
     print("  PASS: pump_keymap_mmap_failure_is_an_error\n");
 }
 
+// A keymap fd shorter than the size its event advertises is refused before it is
+// mapped (a mapping past the file's last page is SIGBUS when the parser reaches
+// it), logged with both sizes, and the old keymap stops being used.
+test_pump_keymap_short_file_is_an_error :: () {
+    head := string.{ count = 16, data = SAMPLE_KEYMAP.data };
+    fd := Wayland.memfd_create("input_test_short".data, 0);
+    assert(fd >= 0, "memfd_create failed, errno=%", errno());
+    written := write(fd, head.data, cast(u64) head.count);
+    assert(written == head.count, "write to memfd returned %", written);
+
+    kev: Wayland.Wl_Keyboard_Event;
+    kev.kind   = .KEYMAP;
+    kev.keymap = .{ format = cast(u32) Wayland.Wl_Keyboard_Keymap_Format.XKB_V1, fd = cast(Wayland.Fd) fd, size = 35933 };
+
+    WS.wl_keymap_valid = true;
+    rec: Log_Recorder;
+    defer free_log_recorder(*rec);
+    ctx := context;
+    ctx.logger      = record_log;
+    ctx.logger_data = *rec;
+    push_context ctx {
+        WS.wl_handle_keyboard_event(kev);
+    }
+
+    assert(rec.errors.count == 1, "a short keymap file should log exactly one error, logged %", rec.errors.count);
+    assert(contains(rec.errors[0], "16") && contains(rec.errors[0], "35933"),
+           "the error should name both sizes: %", rec.errors[0]);
+    assert(!WS.wl_keymap_valid, "the pre-switch keymap is still marked valid after a refused keymap");
+    assert(fcntl(fd, F_GETFD) == -1, "the keymap fd (%) is still open after the pump handled it", fd);
+
+    print("  PASS: pump_keymap_short_file_is_an_error\n");
+}
+
+// The same refusal at acquisition: get_keyboards_info marks the keymap unusable,
+// logs one error, and still closes the fd.
+test_keyboards_info_short_keymap_is_an_error :: () {
+    rec: Log_Recorder;
+    defer free_log_recorder(*rec);
+
+    head := string.{ count = 16, data = SAMPLE_KEYMAP.data };
+    kbs: [] Wayland.Keyboard_Info;
+    received_fd: s32;
+    ctx := context;
+    ctx.logger      = record_log;
+    ctx.logger_data = *rec;
+    push_context ctx {
+        kbs, received_fd = keyboards_info_from_fake_compositor(.XKB_V1, head, send_repeat_info = false, advertised_size = 35933);
+    }
+
+    assert(kbs.count == 1, "expected 1 keyboard, got %", kbs.count);
+    assert(!kbs[0].keymap_valid, "a keymap fd shorter than its advertised size produced a valid keymap");
+    assert(rec.errors.count == 1, "a short keymap file should log exactly one error, logged %", rec.errors.count);
+    assert(fcntl(received_fd, F_GETFD) == -1, "the keymap fd (%) is still open after get_keyboards_info", received_fd);
+
+    print("  PASS: keyboards_info_short_keymap_is_an_error\n");
+}
+
 #scope_file
 
 KEYBOARD_ID : u32 : 7;
@@ -173,14 +234,15 @@ SYNC_ID     : u32 : 8;
 // Plays the compositor on the server end of a socketpair and runs
 // get_keyboards_info against it, under the caller's context (so a caller's
 // logger sees what it logs). The server sends, in order: wl_keyboard.keymap on
-// the keyboard (id 7) with `format` and a memfd holding `keymap_text` (size = its
-// byte count), wl_keyboard.repeat_info on the keyboard (rate 30, delay 400) if
-// asked, and wl_callback.done on the sync (id 8). get_keyboards_info allocates
-// one keyboard id per capable seat and then the sync id, so next_id = 7 with one
-// seat gives exactly those two ids. Returns the keyboards and the descriptor
-// number the keymap fd was received on, so the caller can check it was closed.
+// the keyboard (id 7) with `format` and a memfd holding `keymap_text` (size =
+// `advertised_size`, or its byte count when that is -1), wl_keyboard.repeat_info
+// on the keyboard (rate 30, delay 400) if asked, and wl_callback.done on the sync
+// (id 8). get_keyboards_info allocates one keyboard id per capable seat and then
+// the sync id, so next_id = 7 with one seat gives exactly those two ids. Returns
+// the keyboards and the descriptor number the keymap fd was received on, so the
+// caller can check it was closed.
 keyboards_info_from_fake_compositor :: (format: Wayland.Wl_Keyboard_Keymap_Format, keymap_text: string,
-                                        send_repeat_info: bool) -> [] Wayland.Keyboard_Info, s32 {
+                                        send_repeat_info: bool, advertised_size: s64 = -1) -> [] Wayland.Keyboard_Info, s32 {
     keymap_fd := Wayland.memfd_create("input_test".data, 0);
     assert(keymap_fd >= 0, "memfd_create failed, errno=%", errno());
     written := write(keymap_fd, keymap_text.data, cast(u64) keymap_text.count);
@@ -196,7 +258,7 @@ keyboards_info_from_fake_compositor :: (format: Wayland.Wl_Keyboard_Keymap_Forma
     keymap := Wayland.Wl_Keyboard_Keymap_Args.{
         format = cast(u32) format,
         fd     = cast(Wayland.Fd) keymap_fd,
-        size   = cast(u32) keymap_text.count,
+        size   = cast(u32) ifx advertised_size < 0 then keymap_text.count else advertised_size,
     };
     Wayland.marshal(*batch, KEYBOARD_ID, Wayland.WL_KEYBOARD_KEYMAP, *keymap);
     if send_repeat_info {

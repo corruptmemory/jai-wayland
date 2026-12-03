@@ -120,12 +120,11 @@ get_keyboards_info :: (seats: [] Seat_Info) -> [] Keyboard_Info {
                     fd   := event.keymap.fd;
                     size := event.keymap.size;
                     if event.keymap.format == cast(u32) Wl_Keyboard_Keymap_Format.XKB_V1 && size > 0 {
-                        // parse_keymap_fd mmaps a private copy and does NOT own the fd.
-                        // With size > 0 it fails only when the mmap does.
-                        kb.keymap, kb.keymap_valid = parse_keymap_fd(fd, size);
+                        // parse_keymap_fd maps a private copy and does NOT own the fd.
+                        failure: string;
+                        kb.keymap, kb.keymap_valid, failure = parse_keymap_fd(fd, size);
                         if !kb.keymap_valid {
-                            log_error("Wayland keymap mmap failed for wl_keyboard % (% bytes, errno=%); keysyms unavailable",
-                                      kb.keyboard.id, size, errno());
+                            log_error("Wayland keymap for wl_keyboard %: %; keysyms unavailable", kb.keyboard.id, failure);
                         }
                     } else {
                         // no_keymap (or an empty keymap) is legitimate: the compositor
