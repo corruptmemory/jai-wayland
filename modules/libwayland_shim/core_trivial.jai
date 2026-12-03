@@ -61,7 +61,8 @@ wl_proxy_destroy :: (proxy: *Wl_Proxy) #c_call {
 #program_export
 wl_proxy_wrapper_destroy :: (proxy: *Wl_Proxy) #c_call {
     // A wrapper shares the wrapped object's id but pins a chosen dispatch queue.
-    // slice-1: wrappers carry no separate allocation yet — nothing to free.
+    // The heap copy wl_proxy_create_wrapper made is not freed: each wrapper
+    // leaks one Wl_Proxy.
 }
 
 #program_export
@@ -75,5 +76,6 @@ wl_display_flush :: (display: *Wl_Display) -> s32 #c_call {
 
 #program_export
 wl_event_queue_destroy :: (queue: *Wl_Event_Queue) #c_call {
-    // slice-1: queues live for the process lifetime — nothing to free yet.
+    // The queue is not freed, and events still pending on it are neither
+    // dispatched nor released: their payloads leak, and so do any fds they hold.
 }

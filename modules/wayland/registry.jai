@@ -68,9 +68,17 @@ discover_globals :: (conn: *Connection, recv: *ReceiveBuffer, globals: *[..] Glo
 
 // discover_globals on the context's session: reads into the session's receive
 // buffer, fills its globals and records its registry. A failure also marks the
-// session's connection lost.
+// session's connection lost. Runs once, on a fresh session (init_wayland_session
+// calls it): its drain consumes every message before its sync, so on a session
+// with other objects it would drop their events, fds included. A session that
+// already has a registry is refused with one logged error, before anything is
+// sent or read.
 discover_globals :: () -> registry_id: u32, ok: bool {
     s := context.wayland_session;
+    if s.registry.id != 0 {
+        log_error("Wayland discover_globals: the session already has registry %; a second discovery would drop other objects' messages and their fds, so it is refused", s.registry.id);
+        return 0, false;
+    }
     registry_id, ok := discover_globals(*s.conn, *s.recv, *s.globals);
     if !ok  s.connection_lost = true;
     s.registry = Wl_Registry.{ id = registry_id };

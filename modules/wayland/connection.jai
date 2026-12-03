@@ -214,6 +214,17 @@ receive_pop_fd :: (buf: *ReceiveBuffer) -> s32 {
     return fd;
 }
 
+// Closes every fd still queued in buf and empties the queue. For a buffer whose
+// connection is being torn down: the fds belong to messages nobody will decode.
+receive_close_unread_fds :: (buf: *ReceiveBuffer) {
+    while buf.in_fds_read < buf.in_fds_count {
+        close(buf.in_fds[buf.in_fds_read]);
+        buf.in_fds_read += 1;
+    }
+    buf.in_fds_read  = 0;
+    buf.in_fds_count = 0;
+}
+
 // --- New API: Send/Receive ---
 
 // Send queued messages from a MessageBuilder via the connection socket.

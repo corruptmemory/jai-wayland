@@ -66,7 +66,8 @@ find_zombie :: (session: *WaylandSession, id: u32) -> s32 {
 }
 
 // Every reader of the session buffer calls this for each message before its own
-// handling. A wl_display.delete_id naming a zombie retires it and returns false:
+// handling, except global discovery, which runs only on a fresh session, before
+// any object can be a zombie. A wl_display.delete_id naming a zombie retires it and returns false:
 // the message is still the reader's. A message addressed to a zombie is decoded
 // by the zombie's kind, which pops its fds from session.recv, those fds are
 // closed (a pop that found the FIFO empty has logged and closes nothing), and
@@ -253,9 +254,7 @@ init_wayland_session :: () -> bool {
     }
     if !discovered {
         log("Wayland global discovery failed.", flags=.ERROR);
-        wayland_disconnect(*s.conn);
-        release(*s.pool);
-        free(s);
+        release_session(s);
         return false;
     }
 
@@ -265,9 +264,7 @@ init_wayland_session :: () -> bool {
 
     if !comp_ok || !shm_ok || !wm_ok {
         log("Missing required globals", flags=.ERROR);
-        wayland_disconnect(*s.conn);
-        release(*s.pool);
-        free(s);
+        release_session(s);
         return false;
     }
 
@@ -283,9 +280,17 @@ init_wayland_session :: () -> bool {
 }
 
 end_wayland_session :: () {
-    wayland_disconnect(*context.wayland_session.conn);
-    release(*context.wayland_session.pool);
-    free(context.wayland_session);
+    release_session(context.wayland_session);
+}
+
+// Closes the session's socket and every fd it received but never decoded (a
+// loop that stopped early, a connection lost mid-message), releases its pool
+// and frees it.
+release_session :: (s: *WaylandSession) {
+    receive_close_unread_fds(*s.recv);
+    wayland_disconnect(*s.conn);
+    release(*s.pool);
+    free(s);
 }
 
 globals :: inline () -> [] Global_Info {

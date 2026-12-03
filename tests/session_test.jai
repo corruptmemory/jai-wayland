@@ -38,6 +38,8 @@ main :: () {
     test_iterator_eof_logged_once_and_idempotent();
     test_pump_eof_logged_once_and_idempotent();
     test_session_discover_globals_keeps_trailing_message();
+    test_session_discover_globals_refuses_a_second_call();
+    test_end_session_closes_unread_fds();
 
     print("\n=== All session tests passed ===\n");
 }
@@ -589,6 +591,64 @@ test_session_discover_globals_keeps_trailing_message :: () {
     assert(trailing_name == 9 && trailing_interface == "wp_trailing_v1", "the trailing global arrived as % %", trailing_name, trailing_interface);
 
     print("  PASS: session_discover_globals_keeps_trailing_message\n");
+}
+
+// discover_globals on a session that already has its registry is refused with
+// one error, sends nothing and reads nothing: its drain consumes every message
+// before its sync, so on a live session it would drop other objects' events,
+// fds included.
+test_session_discover_globals_refuses_a_second_call :: () {
+    sv := make_socketpair();
+    defer { close(sv[0]); close(sv[1]); }
+    sess := fake_session(sv[1], next_id = 5);
+    sess.registry = .{ id = 2 };
+
+    rec: Log_Recorder;
+    defer free_log_recorder(*rec);
+    ok: bool;
+    ctx := context;
+    ctx.wayland_session = *sess;
+    ctx.logger          = record_log;
+    ctx.logger_data     = *rec;
+    push_context ctx {
+        _, ok = Wayland.discover_globals();
+    }
+
+    assert(!ok, "a second discovery succeeded");
+    assert(rec.errors.count == 1, "a second discovery logged % error(s), want one", rec.errors.count);
+    assert(sess.conn.next_id == 5, "a second discovery allocated ids (next id %, want 5)", sess.conn.next_id);
+    assert(sess.recv.in_used == 0, "a second discovery read % byte(s)", sess.recv.in_used);
+    assert(sess.registry.id == 2, "the session's registry became %", sess.registry.id);
+    assert(!sess.connection_lost, "a refused discovery marked the connection lost");
+
+    print("  PASS: session_discover_globals_refuses_a_second_call\n");
+}
+
+// The client stops reading with two fd-carrying messages received but not
+// decoded (a format table and a keymap), then ends its session.
+// end_wayland_session closes both fds along with the socket.
+test_end_session_closes_unread_fds :: () {
+    sv := make_socketpair();
+    defer close(sv[0]);
+    table := make_pipe();
+    defer close(table[0]);
+    send_zombie_table_then_keymap(sv[0], table[1]);
+
+    s := New(Wayland.WaylandSession);
+    s.* = fake_session(sv[1], next_id = 2);
+    array_reset(*s.globals);
+    got := Wayland.wayland_receive(*s.conn, *s.recv);
+    assert(got > 0 && s.recv.in_fds_count == 2, "setup: one read returned % with % fd(s), want both", got, s.recv.in_fds_count);
+
+    before := count_open_fds();
+    ctx := context;
+    ctx.wayland_session = s;
+    push_context ctx { Wayland.end_wayland_session(); }
+
+    assert(count_open_fds() == before - 3, "ending the session closed % fd(s), want 3 (the socket and both unread fds)", before - count_open_fds());
+    assert(reads_eof_within(table[0], 1000), "the unread format table's fd outlived the session");
+
+    print("  PASS: end_session_closes_unread_fds\n");
 }
 
 #scope_file
