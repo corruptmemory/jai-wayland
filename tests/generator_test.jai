@@ -333,6 +333,101 @@ test_generate_request_new_id_not_first :: () {
     print("  PASS: test_generate_request_new_id_not_first\n");
 }
 
+// A destructor whose typed new_id is not its first argument fills that field
+// and writes it in place with marshal, as a non-destructor does.
+test_generate_destructor_new_id_not_first :: () {
+    iface: Interface; iface.name = "test_shape";
+    req: Message; req.name = "finish"; req.is_destructor = true;
+    serial: Arg; serial.name = "serial"; serial.arg_type = .UINT;
+    result_arg: Arg; result_arg.name = "result"; result_arg.arg_type = .NEW_ID; result_arg.interface_name = "wl_callback";
+    array_add(*req.args, serial);
+    array_add(*req.args, result_arg);
+    array_add(*iface.requests, req);
+
+    result := generate_request(*iface, *iface.requests[0], 0);
+    assert(contains(result, "result = new_id"), "The destructor should fill its carried new_id, got:\n%", result);
+    assert(contains(result, "marshal(batch, self.id,"), "Missing marshal call, got:\n%", result);
+    assert(!contains(result, "marshal_constructor"), "marshal_constructor would write the new id first, got:\n%", result);
+    print("  PASS: test_generate_destructor_new_id_not_first\n");
+}
+
+// One new_id parameter cannot stand for two objects, so a request with two
+// typed new_id arguments is refused with a reason naming it, and
+// generate_request logs that reason once and emits nothing.
+test_request_shape_error_two_new_ids :: () {
+    iface: Interface; iface.name = "test_shape";
+    req: Message; req.name = "split";
+    left: Arg; left.name = "left"; left.arg_type = .NEW_ID; left.interface_name = "wl_callback";
+    right: Arg; right.name = "right"; right.arg_type = .NEW_ID; right.interface_name = "wl_callback";
+    array_add(*req.args, left);
+    array_add(*req.args, right);
+    array_add(*iface.requests, req);
+
+    reason := request_shape_error(*iface, *iface.requests[0]);
+    assert(contains(reason, "test_shape") && contains(reason, "split"), "The reason should name the interface and request, got \"%\"", reason);
+
+    errors: [..] string;
+    ctx := context;
+    ctx.logger      = record_generator_errors;
+    ctx.logger_data = *errors;
+    result: string;
+    push_context ctx {
+        result = generate_request(*iface, *iface.requests[0], 0);
+    }
+    assert(result == "", "A refused request should generate nothing, got:\n%", result);
+    assert(errors.count == 1, "A refused request should log exactly one error, logged %", errors.count);
+    print("  PASS: test_request_shape_error_two_new_ids\n");
+}
+
+// The new_id shapes the vendored protocols use are all accepted: a leading
+// typed new_id, a trailing one, a destructor with a leading one
+// (wp_drm_lease_request_v1.submit), and an untyped one (wl_registry.bind).
+test_request_shape_error_accepts_vendored_shapes :: () {
+    make :: (iface_name: string, req_name: string, destructor: bool, typed: bool, new_id_first: bool) -> Interface {
+        iface: Interface; iface.name = iface_name;
+        req: Message; req.name = req_name; req.is_destructor = destructor;
+        id: Arg; id.name = "id"; id.arg_type = .NEW_ID;
+        if typed  id.interface_name = "wl_callback";
+        other: Arg; other.name = "other"; other.arg_type = .UINT;
+        if new_id_first { array_add(*req.args, id); array_add(*req.args, other); }
+        else            { array_add(*req.args, other); array_add(*req.args, id); }
+        array_add(*iface.requests, req);
+        return iface;
+    }
+    shapes := Interface.[
+        make("wl_compositor", "create_surface", false, true, true),
+        make("wp_presentation", "feedback", false, true, false),
+        make("wp_drm_lease_request_v1", "submit", true, true, true),
+        make("wl_registry", "bind", false, false, false),
+    ];
+    errors: [..] string;
+    ctx := context;
+    ctx.logger      = record_generator_errors;
+    ctx.logger_data = *errors;
+    for * shapes {
+        req := *it.requests[0];
+        reason := request_shape_error(it, req);
+        assert(reason == "", "%.% should be accepted, got \"%\"", it.name, req.name, reason);
+
+        result: string;
+        push_context ctx {
+            result = generate_request(it, req, 0);
+        }
+        leading_typed := req.args[0].arg_type == .NEW_ID && req.args[0].interface_name.count > 0;
+        if it.name == "wl_registry" {
+            assert(result == "", "wl_registry.bind is hand-written, got:\n%", result);
+        } else if leading_typed {
+            assert(contains(result, "marshal_constructor(batch, self.id,"), "%.% should be a constructor, got:\n%", it.name, req.name, result);
+            assert(!contains(result, "TODO"), "%.% should carry no destructor note, got:\n%", it.name, req.name, result);
+        } else {
+            assert(contains(result, "id = new_id") && contains(result, "marshal(batch, self.id,"),
+                   "%.% should carry its new_id in the args struct, got:\n%", it.name, req.name, result);
+        }
+    }
+    assert(errors.count == 0, "Accepted shapes logged % error(s), first: %", errors.count, ifx errors.count then errors[0] else "");
+    print("  PASS: test_request_shape_error_accepts_vendored_shapes\n");
+}
+
 // A string argument the protocol marks allow-null="true" carries a @nullable
 // note, which the marshaller reads to send "" as null; any other string does not.
 test_generate_request_args_nullable_string :: () {
@@ -582,6 +677,9 @@ main :: () {
     test_generate_request_untyped_new_id();
     test_generate_request_args_new_id_not_first();
     test_generate_request_new_id_not_first();
+    test_generate_destructor_new_id_not_first();
+    test_request_shape_error_two_new_ids();
+    test_request_shape_error_accepts_vendored_shapes();
     test_generate_request_args_nullable_string();
 
     print("\ninterface components:\n");
@@ -600,4 +698,9 @@ main :: () {
     test_generate_from_xml();
 
     print("\nAll tests passed.\n");
+}
+
+// A logger that appends each .ERROR message to the [..] string at data.
+record_generator_errors :: (message: string, data: *void, info: Log_Info) {
+    if info.common_flags & .ERROR  array_add(cast(*[..] string) data, copy_string(message));
 }

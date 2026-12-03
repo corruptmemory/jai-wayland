@@ -277,6 +277,17 @@ generate_events :: (iface: *Interface) -> string {
 
 // ── Request generation ──
 
+// Returns "" when generate_request can express req, else a sentence saying why
+// not, naming the interface and request. The one refusal is a request with more
+// than one new_id argument: its function takes a single new_id parameter. The
+// reason is allocated in temporary storage.
+request_shape_error :: (iface: *Interface, req: *Message) -> string {
+    new_ids := 0;
+    for req.args  if it.arg_type == .NEW_ID  new_ids += 1;
+    if new_ids > 1  return tprint("%.% has % new_id arguments, and a generated request takes one", iface.name, req.name, new_ids);
+    return "";
+}
+
 // True when ARG, the INDEX-th argument of its request, is a typed new_id that
 // the request's args struct carries as a u32 at its position. A typed new_id
 // that leads the arguments is not in the struct: marshal_constructor writes it
@@ -311,9 +322,16 @@ generate_request_args :: (iface: *Interface) -> string {
 // A typed new_id is the caller's `new_id: u32` parameter, right after self. On
 // the wire it goes where the protocol puts it: marshal_constructor writes a
 // leading one straight after the header, and one later in the arguments rides
-// the args struct (new_id_in_args_struct). A request with an untyped new_id
-// (wl_registry.bind) gets no function ("" is returned): registry.jai has it.
+// the args struct (new_id_in_args_struct). Returns "" in two cases: a request
+// with an untyped new_id (wl_registry.bind), which registry.jai writes by hand,
+// and a request request_shape_error refuses, after logging one error naming it.
 generate_request :: (iface: *Interface, req: *Message, opcode: int) -> string {
+    shape_error := request_shape_error(iface, req);
+    if shape_error {
+        log_error("Generator: request left out: %", shape_error);
+        return "";
+    }
+
     sb := String_Builder.{ allocator = temp };
 
     // Doc comment
@@ -374,66 +392,33 @@ generate_request :: (iface: *Interface, req: *Message, opcode: int) -> string {
     // Body
     print_to_builder(*sb, " {\n");
 
-    // Build the args struct name and field initializers
+    // The args struct holds every argument but a leading typed new_id, which
+    // marshal_constructor writes itself; a carried new_id is filled from the
+    // new_id parameter.
     args_struct_name := tprint("%_%_Args", type_name, to_jai_type_name(req.name));
+    print_to_builder(*sb, "    args := %.{", args_struct_name);
+    first := true;
+    for * arg: req.args {
+        if arg.arg_type == .NEW_ID && !new_id_in_args_struct(arg, it_index)  continue;
+        if !first  print_to_builder(*sb, ",");
+        first = false;
+        sname := sanitize_arg_name(arg.name);
+        if arg.arg_type == .NEW_ID {
+            print_to_builder(*sb, " % = new_id", sname);
+        } else if arg.arg_type == .OBJECT {
+            print_to_builder(*sb, " % = %.id", sname, sname);
+        } else {
+            print_to_builder(*sb, " % = %", sname, sname);
+        }
+    }
+    if !first  print_to_builder(*sb, " ");
+    print_to_builder(*sb, "};\n");
 
     if is_constructor {
-        // Typed constructor: use marshal_constructor with caller-provided new_id
-        print_to_builder(*sb, "    args := %.{", args_struct_name);
-        first := true;
-        for * arg: req.args {
-            if arg.arg_type == .NEW_ID  continue;
-            if !first  print_to_builder(*sb, ",");
-            first = false;
-            sname := sanitize_arg_name(arg.name);
-            if arg.arg_type == .OBJECT {
-                print_to_builder(*sb, " % = %.id", sname, sname);
-            } else {
-                print_to_builder(*sb, " % = %", sname, sname);
-            }
-        }
-        if !first  print_to_builder(*sb, " ");
-        print_to_builder(*sb, "};\n");
         print_to_builder(*sb, "    marshal_constructor(batch, self.id, %, new_id, *args);\n", const_name);
-    } else if req.is_destructor {
-        // Destructor: marshal + destroy comment
-        print_to_builder(*sb, "    args := %.{", args_struct_name);
-        first := true;
-        for * arg: req.args {
-            if arg.arg_type == .NEW_ID  continue;
-            if !first  print_to_builder(*sb, ",");
-            first = false;
-            sname := sanitize_arg_name(arg.name);
-            if arg.arg_type == .OBJECT {
-                print_to_builder(*sb, " % = %.id", sname, sname);
-            } else {
-                print_to_builder(*sb, " % = %", sname, sname);
-            }
-        }
-        if !first  print_to_builder(*sb, " ");
-        print_to_builder(*sb, "};\n");
-        print_to_builder(*sb, "    marshal(batch, self.id, %, *args);\n", const_name);
-        print_to_builder(*sb, "    // TODO(Phase 4): destroy_proxy(self);\n");
     } else {
-        // Normal request: marshal (a carried new_id is one of the struct's fields)
-        print_to_builder(*sb, "    args := %.{", args_struct_name);
-        first := true;
-        for * arg: req.args {
-            if arg.arg_type == .NEW_ID && !new_id_in_args_struct(arg, it_index)  continue;
-            if !first  print_to_builder(*sb, ",");
-            first = false;
-            sname := sanitize_arg_name(arg.name);
-            if arg.arg_type == .NEW_ID {
-                print_to_builder(*sb, " % = new_id", sname);
-            } else if arg.arg_type == .OBJECT {
-                print_to_builder(*sb, " % = %.id", sname, sname);
-            } else {
-                print_to_builder(*sb, " % = %", sname, sname);
-            }
-        }
-        if !first  print_to_builder(*sb, " ");
-        print_to_builder(*sb, "};\n");
         print_to_builder(*sb, "    marshal(batch, self.id, %, *args);\n", const_name);
+        if req.is_destructor  print_to_builder(*sb, "    // TODO(Phase 4): destroy_proxy(self);\n");
     }
 
     print_to_builder(*sb, "}\n");

@@ -114,6 +114,13 @@ main :: () {
     }
     print("\nGenerating % protocols.\n\n", protocols.count);
 
+    // A request the generator cannot express stops the run before any file is
+    // written, so the module is never left half-regenerated.
+    for * proto: protocols  for * iface: proto.interfaces  for * req: iface.requests {
+        reason := request_shape_error(iface, req);
+        if reason  fatal_error("Cannot generate the Wayland module: %", reason);
+    }
+
     // 5. Create output directory
     make_directory_if_it_does_not_exist(OUTPUT_DIR, recursive = true);
 
