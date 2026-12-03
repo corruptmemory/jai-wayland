@@ -17,6 +17,7 @@ WS      :: #import "Wayland_Support";
 Socket  :: #import "Socket";
 
 #load "fixtures/xkb_sample_keymap.jai";
+#load "fixtures/receive_timeout.jai";
 
 main :: () {
     print("=== Input Tests ===\n\n");
@@ -217,6 +218,7 @@ keyboards_info_from_fake_compositor :: (format: Wayland.Wl_Keyboard_Keymap_Forma
 
     sess: Wayland.WaylandSession;
     sess.conn.socket_fd = sv[1];
+    set_receive_timeout(sv[1], 2);
     sess.conn.next_id   = KEYBOARD_ID;
 
     seats := Wayland.Seat_Info.[

@@ -5,6 +5,7 @@
 Wayland :: #import,dir "../modules/wayland";
 Socket  :: #import "Socket";
 POSIX   :: #import "POSIX";
+#load "fixtures/receive_timeout.jai";
 
 main :: () {
     print("=== Wire Protocol Tests ===\n\n");
@@ -45,6 +46,7 @@ main :: () {
     test_wayland_receive_full_buffer_logs();
     test_wayland_receive_fd_queue_overflow_is_fatal();
     test_wayland_send_closed_peer_is_an_error_not_sigpipe();
+    test_receive_timeout_fails_a_silent_peer();
 
     print("\n=== All wire tests passed ===\n");
 }
@@ -598,6 +600,7 @@ test_wayland_receive_peer_close_logs :: () {
     POSIX.close(sv[1]);  // the server end goes away
 
     client := Wayland.Connection.{ socket_fd = sv[0], next_id = 2 };
+    set_receive_timeout(sv[0], 2);
     inbox: Wayland.ReceiveBuffer;
 
     rec: Error_Recorder;
@@ -625,6 +628,7 @@ test_wayland_receive_full_buffer_logs :: () {
     defer { POSIX.close(sv[0]); POSIX.close(sv[1]); }
 
     client := Wayland.Connection.{ socket_fd = sv[0], next_id = 2 };
+    set_receive_timeout(sv[0], 2);
     inbox: Wayland.ReceiveBuffer;
     inbox.in_used = cast(u32) inbox.in_buf.count;  // all of it unread, nothing consumed
 
@@ -660,6 +664,7 @@ test_wayland_receive_fd_queue_overflow_is_fatal :: () {
 
     server := Wayland.Connection.{ socket_fd = sv[1], next_id = 2 };
     client := Wayland.Connection.{ socket_fd = sv[0], next_id = 2 };
+    set_receive_timeout(sv[0], 2);
 
     // One message carrying two fds, into a receive buffer whose fd queue holds one.
     batch: Wayland.MessageBuilder;
@@ -720,6 +725,37 @@ test_wayland_send_closed_peer_is_an_error_not_sigpipe :: () {
     assert(!ok, "wayland_send to a closed peer should return false");
     assert(rec.errors.count == 1, "expected exactly one logged error, got %", rec.errors.count);
     print("  PASS: wayland_send_closed_peer_is_an_error_not_sigpipe\n");
+}
+
+// A peer that never sends must fail the read once the receive timeout runs out,
+// the way the fake compositors in these suites fail a test that waits for a
+// message never sent, instead of blocking the suite forever.
+test_receive_timeout_fails_a_silent_peer :: () {
+    sv: [2] s32;
+    rc := Socket.socketpair(Socket.AF_LOCAL, .STREAM, cast(Socket.IPPROTO) 0, *sv);
+    assert(rc == 0, "socketpair failed, errno=%", POSIX.errno());
+    defer { POSIX.close(sv[0]); POSIX.close(sv[1]); }
+    set_receive_timeout(sv[1], 1);
+
+    client := Wayland.Connection.{ socket_fd = sv[1], next_id = 2 };
+    inbox: Wayland.ReceiveBuffer;
+
+    rec: Error_Recorder;
+    defer free_errors(*rec);
+    n: s64;
+    ctx := context;
+    ctx.logger      = record_errors;
+    ctx.logger_data = *rec;
+    start := current_time_monotonic();
+    push_context ctx {
+        n = Wayland.wayland_receive(*client, *inbox);
+    }
+    elapsed := to_float64_seconds(current_time_monotonic() - start);
+
+    assert(n == -1, "a receive from a silent peer should time out with -1, got %", n);
+    assert(rec.errors.count == 1, "expected exactly one logged error, got %", rec.errors.count);
+    assert(elapsed < 2.5, "the receive should return within its 1 s timeout, took % s", elapsed);
+    print("  PASS: receive_timeout_fails_a_silent_peer\n");
 }
 
 #scope_file

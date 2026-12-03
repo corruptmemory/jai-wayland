@@ -5,6 +5,7 @@
 #import "POSIX";
 Wayland :: #import,dir "../modules/wayland";
 Socket  :: #import "Socket";
+#load "fixtures/receive_timeout.jai";
 
 main :: () {
     print("=== Dmabuf Tests ===\n\n");
@@ -164,6 +165,7 @@ test_feedback_collector_routes_foreign_fd_message :: () {
 
     sess: Wayland.WaylandSession;
     sess.conn.socket_fd = sv[1];
+    set_receive_timeout(sv[1], 2);
     sess.foreign_handler = foreign_mock_handler;
 
     info: Wayland.Dmabuf_Feedback_Info;
