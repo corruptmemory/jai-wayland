@@ -5,7 +5,7 @@
 // test waiting for a message its fake compositor never sends fails instead of
 // hanging the suite. #load this from a test file that imports Socket as Socket.
 
-// Sets SO_RCVTIMEO on FD: a blocking read on it fails with EAGAIN after SECONDS,
+// Sets SO_RCVTIMEO on fd: a blocking read on it fails with EAGAIN after seconds,
 // which wayland_receive returns as -1 with one logged error. Asserts the option
 // was set.
 set_receive_timeout :: (fd: s32, seconds: s64) {

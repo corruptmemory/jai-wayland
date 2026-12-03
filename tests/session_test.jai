@@ -12,7 +12,7 @@
 #import "Basic";
 #import "POSIX";
 #import "String";
-// By NAME, as input_test does: Wayland_Support reaches wayland by name, and the
+// By name, as input_test does: Wayland_Support reaches wayland by name, and the
 // two must share one instance of it.
 Wayland :: #import "wayland";
 WS      :: #import "Wayland_Support";
@@ -221,10 +221,10 @@ test_feedback_roundtrip_connection_lost_still_notes_zombie :: () {
     print("  PASS: feedback_roundtrip_connection_lost_still_notes_zombie\n");
 }
 
-// Another client pastes our selection just as we give it up: the compositor's
-// wl_data_source.send reaches a source we destroyed. Wayland_Support's pump must
-// close the paste fd (the paster then reads an empty selection) instead of
-// stranding it.
+// Another client pastes this client's selection just as this one gives it up:
+// the compositor's wl_data_source.send reaches a destroyed source.
+// Wayland_Support's pump must close the paste fd (the paster then reads an empty
+// selection) instead of stranding it.
 test_data_source_zombie_closes_late_send :: () {
     sv := make_socketpair();
     defer { close(sv[0]); close(sv[1]); }
@@ -754,7 +754,7 @@ fake_session :: (client_fd: s32, next_id: u32) -> Wayland.WaylandSession {
     return sess;
 }
 
-// Runs `for session()` over SESS until a message to END_ID (or a lost
+// Runs `for session()` over sess until a message to end_id (or a lost
 // connection), returning the object id of every message the loop body saw.
 drain_until :: (sess: *Wayland.WaylandSession, end_id: u32) -> [..] u32 {
     // A named import hides the module's for_expansion; `using` makes it visible.
@@ -767,7 +767,7 @@ drain_until :: (sess: *Wayland.WaylandSession, end_id: u32) -> [..] u32 {
     return seen;
 }
 
-// True when FD, the read end of a pipe, reaches EOF within TIMEOUT_MS: every
+// True when fd, the read end of a pipe, reaches EOF within timeout_ms: every
 // write end has been closed. False when it is still open (the poll times out).
 reads_eof_within :: (fd: s32, timeout_ms: s32) -> bool {
     pfd: pollfd;

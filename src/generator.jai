@@ -288,7 +288,7 @@ request_shape_error :: (iface: *Interface, req: *Message) -> string {
     return "";
 }
 
-// True when ARG, the INDEX-th argument of its request, is a typed new_id that
+// True when arg, the index-th argument of its request, is a typed new_id that
 // the request's args struct carries as a u32 at its position. A typed new_id
 // that leads the arguments is not in the struct: marshal_constructor writes it
 // straight after the header. An untyped new_id (wl_registry.bind) never is.

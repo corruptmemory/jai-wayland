@@ -41,7 +41,7 @@ Zombie_Kind :: enum u8 { DMABUF_FEEDBACK; DATA_SOURCE; }
 Zombie :: struct { id: u32; kind: Zombie_Kind; }
 MAX_ZOMBIES :: 32;
 
-// Records that the client destroyed object ID, whose KIND of events can carry
+// Records that the client destroyed object id, whose kind of events can carry
 // fds, so drain_zombie_message closes the fds of its late events. Call right
 // after sending the destroy request. A full table forgets its oldest entry,
 // with a warning.
@@ -59,7 +59,7 @@ note_zombie :: (id: u32, kind: Zombie_Kind) {
     note_zombie(context.wayland_session, id, kind);
 }
 
-// Returns the index of object ID in SESSION's zombie table, or -1.
+// Returns the index of object id in session's zombie table, or -1.
 find_zombie :: (session: *WaylandSession, id: u32) -> s32 {
     for 0..session.zombie_count - 1  if session.zombies[it].id == id  return cast(s32) it;
     return -1;
@@ -320,7 +320,7 @@ cache_alloc :: inline (cache: *Id_Cache) -> u32 {
     return cache_alloc(cache, *context.wayland_session.conn);
 }
 
-// Sends BATCH on the session's connection. Replies are read only through the
+// Sends batch on the session's connection. Replies are read only through the
 // session's own receive buffer (`for session()`), never here.
 wayland_send :: inline (batch: *MessageBuilder) -> bool {
     return wayland_send(*context.wayland_session.conn, batch);
@@ -328,7 +328,7 @@ wayland_send :: inline (batch: *MessageBuilder) -> bool {
 
 #scope_file
 
-// Removes zombie INDEX, shifting the later ones down so the table stays in
+// Removes zombie index, shifting the later ones down so the table stays in
 // destroy order and index 0 is always the oldest.
 retire_zombie :: (session: *WaylandSession, index: s32) {
     for index..session.zombie_count - 2  session.zombies[it] = session.zombies[it + 1];

@@ -839,3 +839,7 @@ Design note: the capped orphan list (invariant 4) duplicates what `wl_frame_cach
 - `append_feedback_format_table` returns silently when its mmap fails.
 - Frame-callback ids evicted from the orphan list at the cap stay live in `Id_Cache`, so they are never recycled.
 - The receive `cmsg_buf` is sized for `MAX_FDS_OUT` while the buffers' `MFDS` is polymorphic. A `ReceiveBuffer` with a larger `MFDS` still gets at most `MAX_FDS_OUT` fds per read (more is `MSG_CTRUNC`), and the send side has the sharper form: `wayland_send` copies `out_fds_count` fds into its `MAX_FDS_OUT`-sized `cmsg_buf`, so a `MessageBuilder` with `MFDS > MAX_FDS_OUT` would overrun it. Library code uses the defaults (only `wire_test` instantiates a smaller `ReceiveBuffer`).
+- **2026-12-03:** the combined backport (`docs/plans/2026-12-03-game-bootstrap-combined-backport-audit.md`) closes four items above:
+  the `drain=true` overload is gone, the acquisition burst (keyboard `enter` / `modifiers`, pointer `enter`, the current selection's
+  `data_offer`) is captured and replayed, and a format table that cannot be read is one logged error. V2 invariant 8 holds for the
+  four input drains. Invariant 2 is narrowed, not closed: zombies cover dmabuf feedbacks and data sources; other kinds still strand an fd.

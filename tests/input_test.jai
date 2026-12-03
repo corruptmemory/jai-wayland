@@ -157,7 +157,7 @@ test_pump_keymap_change_to_no_keymap_is_a_warning :: () {
 
 // An XKB_V1 keymap on a pipe cannot be mapped: fstat gives a pipe size 0, so it is
 // refused as shorter than its advertised size. One error, logged whether or not key
-// logging is on, and the old keymap stops being used.
+// logging is on, and the previous keymap stops being used.
 test_pump_keymap_pipe_is_an_error :: () {
     pipe_fds: [2] s32;
     rc := pipe(*pipe_fds);
@@ -187,7 +187,7 @@ test_pump_keymap_pipe_is_an_error :: () {
 
 // An XKB_V1 keymap fd that holds the advertised size but cannot be mapped (a
 // directory: fstat reports its size, mmap fails with ENODEV) is one error naming
-// the mmap failure, and the old keymap stops being used.
+// the mmap failure, and the previous keymap stops being used.
 test_pump_keymap_mmap_failure_is_an_error :: () {
     fd := make_write_only_memfd(4096);
 
@@ -217,7 +217,7 @@ test_pump_keymap_mmap_failure_is_an_error :: () {
 
 // A keymap fd shorter than the size its event advertises is refused before it is
 // mapped (a mapping past the file's last page is SIGBUS when the parser reaches
-// it), logged with both sizes, and the old keymap stops being used.
+// it), logged with both sizes, and the previous keymap stops being used.
 test_pump_keymap_short_file_is_an_error :: () {
     head := string.{ count = 16, data = SAMPLE_KEYMAP.data };
     fd := Wayland.memfd_create("input_test_short".data, 0);
@@ -274,7 +274,7 @@ test_keyboards_info_short_keymap_is_an_error :: () {
 
 // A keymap fd of the right size whose bytes are not a keymap (what a desynced fd
 // FIFO delivers: here the head of a binary file) is an error quoting those bytes,
-// and the old keymap stops being used.
+// and the previous keymap stops being used.
 test_pump_garbage_keymap_is_an_error :: () {
     bytes := NewArray(2656, u8,, temp);
     memcpy(bytes.data, "AB4H".data, 4);

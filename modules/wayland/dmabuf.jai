@@ -196,8 +196,8 @@ collect_dmabuf_feedback :: (feedback: Zwp_Linux_Dmabuf_Feedback_V1, sync_id: u32
     return info, info.complete;
 }
 
-// Maps the SIZE-byte format table a dmabuf feedback sent in FD and appends its
-// (format, modifier) entries to OUT. Closes FD. A table that cannot be read is
+// Maps the size-byte format table a dmabuf feedback sent in fd and appends its
+// (format, modifier) entries to out. Closes fd. A table that cannot be read is
 // logged as an error and adds nothing.
 append_feedback_format_table :: (out: *[..] Format_Modifier, fd: Fd, size: u32) {
     defer close(cast(s32) fd);

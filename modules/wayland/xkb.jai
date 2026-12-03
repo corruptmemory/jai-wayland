@@ -25,9 +25,9 @@ Keycode_Name :: struct {
 }
 
 // Parses an xkb keymap string (from a mapped wl_keyboard.keymap fd) into a
-// lookup table indexed by evdev keycode. OK is false unless the text has an
+// lookup table indexed by evdev keycode. ok is false unless the text has an
 // xkb_keycodes section, an xkb_symbols section, and at least one key with a
-// keysym; FAILURE (temp storage) then names what is missing and quotes the
+// keysym; failure (temp storage) then names what is missing and quotes the
 // text's first bytes, which identify a wrong file at once (a keymap starts
 // "xkb_keymap {").
 parse_xkb_keymap :: (text: string) -> keymap: Keymap, ok: bool, failure: string {
@@ -56,8 +56,8 @@ parse_xkb_keymap :: (text: string) -> keymap: Keymap, ok: bool, failure: string 
     return keymap, false, tprint("the xkb_symbols section gives no key a keysym; the keymap starts \"%\"", keymap_text_start(text));
 }
 
-// Returns TEXT's first 16 bytes for quoting in an error (temp storage):
-// printable ASCII as is, any other byte as \xNN, and "..." when TEXT is longer.
+// Returns text's first 16 bytes for quoting in an error (temp storage):
+// printable ASCII as is, any other byte as \xNN, and "..." when text is longer.
 keymap_text_start :: (text: string) -> string {
     HEX :: "0123456789ABCDEF";
     builder := String_Builder.{ allocator = temp };
@@ -89,9 +89,9 @@ keysym_is_ascii :: inline (keysym: u32) -> bool {
     return keysym >= 0x20 && keysym <= 0x7e;
 }
 
-// Maps the SIZE-byte keymap a wl_keyboard.keymap event sent in FD and parses
-// it. Does not close FD; the caller does. When OK is false, FAILURE (temp
-// storage) names the cause: an empty keymap, a file shorter than SIZE, a
+// Maps the size-byte keymap a wl_keyboard.keymap event sent in fd and parses
+// it. Does not close fd; the caller does. When ok is false, failure (temp
+// storage) names the cause: an empty keymap, a file shorter than size, a
 // failed fstat or mmap with its errno, or text that is not a keymap (see
 // parse_xkb_keymap).
 parse_keymap_fd :: (fd: Fd, size: u32) -> keymap: Keymap, ok: bool, failure: string {

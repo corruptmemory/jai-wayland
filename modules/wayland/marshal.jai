@@ -155,7 +155,7 @@ emit_variable_path :: (si: *Type_Info_Struct) -> string {
     return builder_to_string(*sb);
 }
 
-// True when a string MEMBER carries the @nullable note: its protocol argument
+// True when the string member carries the @nullable note: its protocol argument
 // is allow-null="true", so "" is sent as null (write_nullable_string). Any
 // other string member sends "" as an empty string.
 is_nullable :: (member: Type_Info_Struct_Member) -> bool {

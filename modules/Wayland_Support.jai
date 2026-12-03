@@ -2403,9 +2403,9 @@ wl_clipboard_empty :: () {
     wl_clipboard_release_source();
 }
 
-// Destroy our data source (if any) and free its served text. A paste request
-// the compositor sent before reading the destroy arrives as a send to a zombie,
-// whose fd the session closes (the paster reads an empty selection).
+// Destroys the client's data source (if any) and frees its served text. A paste
+// request the compositor sent before reading the destroy arrives as a send to a
+// zombie, whose fd the session closes (the paster reads an empty selection).
 wl_clipboard_release_source :: () {
     if wl_clipboard_source != 0 {
         source := Wl.Wl_Data_Source.{ id = wl_clipboard_source };
@@ -2552,7 +2552,7 @@ wl_pump :: (blocking: bool) {
 // (Wl.drain_zombie_message), closing its fds, before handing a message to the
 // router. Any other message no record owns is dropped without popping,
 // including a late event to a zombie a full table forgot; the live objects
-// whose events carry fds (keyboards, our clipboard source) have records here,
+// whose events carry fds (keyboards, the clipboard source) have records here,
 // and a dmabuf feedback's own drain decodes it while it lives.
 // It NEVER consumes message bytes (the caller's defer does) and NEVER starts a
 // roundtrip or reads the socket: no `for session()` helper, no wayland_receive,
