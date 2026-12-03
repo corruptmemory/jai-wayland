@@ -271,7 +271,7 @@ To be filled by the executor.
 
 | Plan task | Commit | Proof (tests, mutation checks) |
 |---|---|---|
-| 1 | | |
+| 1 | `3e7ac0c` `911edaf` `7ca18c8` `febf017` `19f02ef` `098bcd7` `6702bdc` `ab7b339` (A's eight, picked without conflict; `38100f8` reworded) | 15 suites, 181 PASS, all exit 0; `compile_only` `simp_example` `invaders` `hello_vulkan_dmabuf` `hello_shim_registry` exit 0. Mutations: size check removed → `test_mmap_fd_readonly_refuses_short_file`; keysym-less keymap accepted → `test_parse_rejects_keymap_without_keysyms`; iterator zombie drain removed → `test_feedback_zombie_closes_late_format_table`; `new_id_in_args_struct` false, regenerated → `test_generate_request_args_new_id_not_first` and `test_presentation_feedback_wire_order`; `write_string("")` length 0 → `test_marshal_string_empty`; no `initialized =` left in `modules/Vulkan` or `modules/Simp` |
 | 2 | | |
 | 3 | | |
 | 4 | | |

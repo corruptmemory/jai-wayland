@@ -2426,7 +2426,8 @@ wl_write_all :: (fd: s32, s: string) {
 
 // wl_pump is THE single drain of the persistent session buffer, serving BOTH
 // rendering (Simp) and input (Input) because the one compositor connection
-// multiplexes everything. It answers ping and wl_display.error itself and hands
+// multiplexes everything. It answers ping and wl_display.error itself, closes the
+// fds of late events to destroyed objects (Wl.drain_zombie_message), and hands
 // every other message to wl_route_message, the single router it shares with the
 // roundtrip drains (frame callback / xdg_*.configure / xdg_toplevel.close /
 // wl_buffer.release / keyboard / pointer / touch / data device / clipboard).
@@ -2437,8 +2438,8 @@ wl_write_all :: (fd: s32, s: string) {
 //
 // MANUAL drain (NOT `for session()`): the blocking-until-frame-callback vs.
 // non-blocking-drain control flow is exactly what the for_expansion can't
-// express, so this replicates its ping/pong + wl_display.error handling. That
-// duplication is accepted for this first draft.
+// express, so this replicates its ping/pong, wl_display.error and zombie
+// handling; a change to one reader belongs in the other too.
 //
 // WIRE GOTCHA: WL_CALLBACK_DONE and WL_BUFFER_RELEASE are BOTH opcode 0 —
 // different interfaces, same opcode byte. wl_route_message disambiguates by

@@ -14,8 +14,10 @@ memfd_create :: (name: *u8, flags: u32) -> s32 {
 // Maps SIZE bytes of FD read-only and private, refusing a file shorter than
 // SIZE: a received fd shorter than its message says is usually the wrong file,
 // and touching a mapping past the file's last page is SIGBUS. FILE_SIZE is the
-// file's size, or -1 when fstat failed; on any failure errno says why. Never
-// closes FD. SIZE must be nonzero.
+// file's size, or -1 when fstat failed. A failure is one of three: FILE_SIZE -1
+// (fstat failed; errno says why), FILE_SIZE < SIZE (the file is short; errno is
+// not set), or FILE_SIZE >= SIZE (mmap failed; errno says why). Never closes FD.
+// SIZE must be nonzero.
 mmap_fd_readonly :: (fd: s32, size: u64) -> data: *void, ok: bool, file_size: s64 {
     st: stat_t;
     if fstat(fd, *st) != 0  return null, false, -1;

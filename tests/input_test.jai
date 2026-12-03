@@ -19,6 +19,7 @@ Socket  :: #import "Socket";
 
 #load "fixtures/xkb_sample_keymap.jai";
 #load "fixtures/receive_timeout.jai";
+#load "fixtures/write_only_memfd.jai";
 
 main :: () {
     print("=== Input Tests ===\n\n");
@@ -27,6 +28,7 @@ main :: () {
     test_keyboards_info_parses_keymap_on_arrival();
     test_keyboards_info_no_keymap_is_a_warning();
     test_pump_keymap_change_to_no_keymap_is_a_warning();
+    test_pump_keymap_pipe_is_an_error();
     test_pump_keymap_mmap_failure_is_an_error();
     test_pump_keymap_short_file_is_an_error();
     test_keyboards_info_short_keymap_is_an_error();
@@ -143,7 +145,7 @@ test_pump_keymap_change_to_no_keymap_is_a_warning :: () {
 // An XKB_V1 keymap on a pipe cannot be mapped: fstat gives a pipe size 0, so it is
 // refused as shorter than its advertised size. One error, logged whether or not key
 // logging is on, and the old keymap stops being used.
-test_pump_keymap_mmap_failure_is_an_error :: () {
+test_pump_keymap_pipe_is_an_error :: () {
     pipe_fds: [2] s32;
     rc := pipe(*pipe_fds);
     assert(rc == 0, "pipe failed, errno=%", errno());
@@ -163,9 +165,39 @@ test_pump_keymap_mmap_failure_is_an_error :: () {
         WS.wl_handle_keyboard_event(kev);
     }
 
-    assert(rec.errors.count == 1, "a failed keymap mmap should log exactly one error, logged %", rec.errors.count);
+    assert(rec.errors.count == 1, "a keymap on a pipe should log exactly one error, logged %", rec.errors.count);
     assert(!WS.wl_keymap_valid, "the pre-switch keymap is still marked valid after a failed re-parse");
     assert(fcntl(pipe_fds[0], F_GETFD) == -1, "the keymap fd (%) is still open after the pump handled it", pipe_fds[0]);
+
+    print("  PASS: pump_keymap_pipe_is_an_error\n");
+}
+
+// An XKB_V1 keymap fd that holds the advertised size but cannot be mapped (a
+// directory: fstat reports its size, mmap fails with ENODEV) is one error naming
+// the mmap failure, and the old keymap stops being used.
+test_pump_keymap_mmap_failure_is_an_error :: () {
+    fd := make_write_only_memfd(4096);
+
+    // The advertised size equals the file's, so the size check passes and the mmap fails.
+    kev: Wayland.Wl_Keyboard_Event;
+    kev.kind   = .KEYMAP;
+    kev.keymap = .{ format = cast(u32) Wayland.Wl_Keyboard_Keymap_Format.XKB_V1, fd = cast(Wayland.Fd) fd, size = 4096 };
+
+    WS.wl_keymap_valid = true;
+    rec: Log_Recorder;
+    defer free_log_recorder(*rec);
+    ctx := context;
+    ctx.logger      = record_log;
+    ctx.logger_data = *rec;
+    push_context ctx {
+        WS.wl_handle_keyboard_event(kev);
+    }
+
+    assert(rec.errors.count == 1, "a keymap that cannot be mapped should log exactly one error, logged %", rec.errors.count);
+    assert(contains(rec.errors[0], "mmap"), "the error should name the mmap failure: %", rec.errors[0]);
+    assert(contains(rec.errors[0], tprint("errno=%", EACCES)), "the error should carry EACCES: %", rec.errors[0]);
+    assert(!WS.wl_keymap_valid, "the pre-switch keymap is still marked valid after a failed re-parse");
+    assert(fcntl(fd, F_GETFD) == -1, "the keymap fd (%) is still open after the pump handled it", fd);
 
     print("  PASS: pump_keymap_mmap_failure_is_an_error\n");
 }

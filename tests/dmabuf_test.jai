@@ -7,6 +7,7 @@
 Wayland :: #import,dir "../modules/wayland";
 Socket  :: #import "Socket";
 #load "fixtures/receive_timeout.jai";
+#load "fixtures/write_only_memfd.jai";
 
 main :: () {
     print("=== Dmabuf Tests ===\n\n");
@@ -17,6 +18,7 @@ main :: () {
     test_dev_major_minor_decodes_linux_dev_t();
     test_mmap_fd_readonly_refuses_short_file();
     test_format_table_short_file_is_an_error();
+    test_format_table_mmap_failure_is_an_error();
 
     print("\n=== All dmabuf tests passed ===\n");
 }
@@ -237,6 +239,32 @@ test_format_table_short_file_is_an_error :: () {
     assert(fcntl(fd, F_GETFD) == -1, "the format-table fd (%) is still open", fd);
 
     print("  PASS: format_table_short_file_is_an_error\n");
+}
+
+// A format-table fd that holds the advertised size but cannot be mapped (a
+// directory: fstat reports its size, mmap fails with ENODEV) adds nothing, logs one
+// error naming the mmap failure, and is closed.
+test_format_table_mmap_failure_is_an_error :: () {
+    fd := make_write_only_memfd(32);
+
+    rec: Log_Recorder;
+    defer free_log_recorder(*rec);
+    out: [..] Wayland.Format_Modifier;
+    ctx := context;
+    ctx.logger      = record_log;
+    ctx.logger_data = *rec;
+    push_context ctx {
+        // The advertised size equals the file's, so the size check passes and the mmap fails.
+        Wayland.append_feedback_format_table(*out, cast(Wayland.Fd) fd, 32);
+    }
+
+    assert(out.count == 0, "an unmappable table added % entries", out.count);
+    assert(rec.errors.count == 1, "an unmappable format table should log exactly one error, logged %", rec.errors.count);
+    assert(contains(rec.errors[0], "mmap"), "the error should name the mmap failure: %", rec.errors[0]);
+    assert(contains(rec.errors[0], tprint("errno=%", EACCES)), "the error should carry EACCES: %", rec.errors[0]);
+    assert(fcntl(fd, F_GETFD) == -1, "the format-table fd (%) is still open", fd);
+
+    print("  PASS: format_table_mmap_failure_is_an_error\n");
 }
 
 #scope_file
