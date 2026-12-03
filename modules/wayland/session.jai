@@ -67,11 +67,12 @@ find_zombie :: (session: *WaylandSession, id: u32) -> s32 {
 
 // Every reader of the session buffer calls this for each message before its own
 // handling, except global discovery, which runs only on a fresh session, before
-// any object can be a zombie. A wl_display.delete_id naming a zombie retires it and returns false:
-// the message is still the reader's. A message addressed to a zombie is decoded
-// by the zombie's kind, which pops its fds from session.recv, those fds are
-// closed (a pop that found the FIFO empty has logged and closes nothing), and
-// it returns true: the reader skips the message. Anything else returns false.
+// any object can be a zombie. A wl_display.delete_id naming a zombie retires it
+// and returns false: the message is still the reader's. A message addressed to
+// a zombie is decoded by the zombie's kind, which pops its fds from
+// session.recv, those fds are closed (a pop that found the FIFO empty has
+// logged and closes nothing), and it returns true: the reader skips the
+// message. Anything else returns false.
 drain_zombie_message :: (session: *WaylandSession, header: *WaylandMessageHeader) -> bool {
     if session.zombie_count == 0  return false;
 
