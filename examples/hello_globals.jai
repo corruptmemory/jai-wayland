@@ -15,7 +15,13 @@ main :: () {
     }
     defer Wayland.wayland_disconnect(*conn);
 
-    globals, registry_id := Wayland.discover_globals(*conn);
+    recv: Wayland.ReceiveBuffer;
+    globals: [..] Wayland.Global_Info;
+    _, ok := Wayland.discover_globals(*conn, *recv, *globals);
+    if !ok {
+        print("Global discovery failed.\n");
+        return;
+    }
     print("Connected to Wayland compositor. % globals available:\n\n", globals.count);
     for globals {
         print("  [%] % v%\n", it.name, it.interface_name, it.version);

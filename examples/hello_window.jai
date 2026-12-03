@@ -62,6 +62,9 @@ main :: () {
     // --- Bind wl_shm ---
     shm := Wl_Shm.{ id = allocate_id() };
     wl_registry_bind(*batch, registry(), *shm);
+    // Plain send, no sync: requests on one connection are ordered, XRGB8888 is a
+    // mandatory wl_shm format, and the wl_shm.format events this provokes are
+    // consumed by the configure-wait loop below.
     wayland_send(*batch);
 
     // --- One-time pool allocation ---

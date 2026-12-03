@@ -37,6 +37,7 @@ main :: () {
     test_delete_id_during_feedback_roundtrip();
     test_iterator_eof_logged_once_and_idempotent();
     test_pump_eof_logged_once_and_idempotent();
+    test_session_discover_globals_keeps_trailing_message();
 
     print("\n=== All session tests passed ===\n");
 }
@@ -533,6 +534,61 @@ test_pump_eof_logged_once_and_idempotent :: () {
     assert(count_open_fds() == fd_baseline, "open fds: % -> %", fd_baseline, count_open_fds());
 
     print("  PASS: pump_eof_logged_once_and_idempotent\n");
+}
+
+// A global the compositor sends after the registry sync's done, in the same
+// read, reaches the session's next drain exactly once and intact.
+test_session_discover_globals_keeps_trailing_message :: () {
+    REGISTRY_ID :: 2;
+    CALLBACK_ID :: 3;
+    DRAIN_SYNC_ID :: 4;
+    sv := make_socketpair();
+    defer { close(sv[0]); close(sv[1]); }
+
+    server := Wayland.Connection.{ socket_fd = sv[0], next_id = 2 };
+    batch: Wayland.MessageBuilder;
+    early := Wayland.Wl_Registry_Global_Args.{ name = 1, interface_ = "wl_compositor", version = 6 };
+    Wayland.marshal(*batch, REGISTRY_ID, Wayland.WL_REGISTRY_GLOBAL, *early);
+    callback_done: Wayland.Wl_Callback_Done_Args;
+    Wayland.marshal(*batch, CALLBACK_ID, Wayland.WL_CALLBACK_DONE, *callback_done);
+    trailing := Wayland.Wl_Registry_Global_Args.{ name = 9, interface_ = "wp_trailing_v1", version = 2 };
+    Wayland.marshal(*batch, REGISTRY_ID, Wayland.WL_REGISTRY_GLOBAL, *trailing);
+    Wayland.marshal(*batch, DRAIN_SYNC_ID, Wayland.WL_CALLBACK_DONE, *callback_done);
+    assert(Wayland.wayland_send(*server, *batch), "setup: the fake compositor's send failed");
+
+    sess := fake_session(sv[1], next_id = 2);
+    array_reset(*sess.globals);
+    trailing_seen := 0;
+    trailing_name: u32;
+    trailing_interface: string;
+    registry_id: u32;
+    ok: bool;
+    ctx := context;
+    ctx.wayland_session = *sess;
+    push_context ctx {
+        registry_id, ok = Wayland.discover_globals();
+
+        using Wayland;
+        display := Wl_Display.{ id = 1 };
+        sync: MessageBuilder;
+        wl_display_sync(*sync, *display, allocate_id());
+        wayland_send(*sync);
+        for sess {
+            if it.object_id == REGISTRY_ID && it.opcode == WL_REGISTRY_GLOBAL {
+                trailing_seen += 1;
+                trailing_name = read_u32(it.payload);
+                trailing_interface = copy_string(read_string(it.payload + 4),, temp);
+            }
+            if it.object_id == DRAIN_SYNC_ID  break;
+        }
+    }
+
+    assert(ok && registry_id == REGISTRY_ID, "discovery failed (ok=%, registry %)", ok, registry_id);
+    assert(sess.globals.count == 1 && sess.globals[0].name == 1, "discovery kept % globals", sess.globals.count);
+    assert(trailing_seen == 1, "the drain saw the trailing global % times, want once", trailing_seen);
+    assert(trailing_name == 9 && trailing_interface == "wp_trailing_v1", "the trailing global arrived as % %", trailing_name, trailing_interface);
+
+    print("  PASS: session_discover_globals_keeps_trailing_message\n");
 }
 
 #scope_file

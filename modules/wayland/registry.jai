@@ -11,10 +11,14 @@ Global_Info :: struct {
     version: u32;
 }
 
-// Perform the wl_display.get_registry + wl_display.sync roundtrip.
-// Returns all globals the compositor advertised, plus the registry ID
-// (needed for subsequent wl_registry_bind calls).
-discover_globals :: (conn: *Connection) -> [] Global_Info, u32 {
+// Sends wl_display.get_registry and wl_display.sync on conn, then reads into recv
+// until the sync callback's done, adding each advertised global to globals
+// (interface names are copied with the current allocator). Returns the
+// registry's id, which wl_registry_bind needs. Messages are consumed up to and
+// including that done; every byte after it stays in recv for the caller's next
+// read. ok is false when the connection closes first or the compositor sends
+// wl_display.error, with one error logged either way.
+discover_globals :: (conn: *Connection, recv: *ReceiveBuffer, globals: *[..] Global_Info) -> registry_id: u32, ok: bool {
     display := init_display(conn);
 
     registry_id := allocate_id(conn);
@@ -23,90 +27,53 @@ discover_globals :: (conn: *Connection) -> [] Global_Info, u32 {
     batch: MessageBuilder;
     wl_display_get_registry(*batch, *display, registry_id);
     wl_display_sync(*batch, *display, sync_id);
-    wayland_send(conn, *batch);
+    if !wayland_send(conn, *batch)  return registry_id, false;
 
-    recv: ReceiveBuffer;
-    globals: [..] Global_Info;
-
-    done := false;
-    while !done && wayland_receive(conn, *recv) > 0 {
-        msg, size := receive_peek_message(*recv);
+    while true {
+        msg, size := receive_peek_message(recv);
         while msg != null {
             object_id, opcode, _ := unpack_header(msg);
             payload := msg + HEADER_SIZE;
 
-            if object_id == registry_id {
-                if opcode == WL_REGISTRY_GLOBAL {
-                    offset: u32 = 0;
-                    gname := read_u32(payload + offset);
-                    offset += 4;
-                    iface, iface_bytes := read_string(payload + offset);
-                    offset += iface_bytes;
-                    ver := read_u32(payload + offset);
-                    array_add(*globals, .{
-                        name = gname,
-                        interface_name = copy_string(iface),
-                        version = ver,
-                    });
-                }
-            } else if object_id == sync_id {
-                done = true;
+            if object_id == registry_id && opcode == WL_REGISTRY_GLOBAL {
+                gname := read_u32(payload);
+                iface, iface_bytes := read_string(payload + 4);
+                ver := read_u32(payload + 4 + iface_bytes);
+                array_add(globals, .{
+                    name = gname,
+                    interface_name = copy_string(iface),
+                    version = ver,
+                });
+            } else if object_id == sync_id && opcode == WL_CALLBACK_DONE {
+                receive_consume_message(recv, size);
+                return registry_id, true;
+            } else if object_id == 1 && opcode == WL_DISPLAY_ERROR {
+                err_obj := read_u32(payload);
+                err_code := read_u32(payload + 4);
+                err_msg := read_string(payload + 8);
+                log_error("Wayland registry discovery: wl_display.error object=% code=%: %", err_obj, err_code, err_msg);
+                receive_consume_message(recv, size);
+                return registry_id, false;
             }
 
-            receive_consume_message(*recv, size);
-            msg, size = receive_peek_message(*recv);
+            receive_consume_message(recv, size);
+            msg, size = receive_peek_message(recv);
         }
-    }
 
-    return globals, registry_id;
+        // wayland_receive logs every result <= 0 with its cause.
+        if wayland_receive(conn, recv) <= 0  return registry_id, false;
+    }
 }
 
-// Same as above, but fills in session registry and globals.
-discover_globals :: () -> u32 {
+// discover_globals on the context's session: reads into the session's receive
+// buffer, fills its globals and records its registry. A failure also marks the
+// session's connection lost.
+discover_globals :: () -> registry_id: u32, ok: bool {
     s := context.wayland_session;
-    display := init_display(*s.conn);
-
-    registry_id := allocate_id(*s.conn);
-    sync_id := allocate_id(*s.conn);
-
-    batch: MessageBuilder;
-    wl_display_get_registry(*batch, *display, registry_id);
-    wl_display_sync(*batch, *display, sync_id);
-    wayland_send(*s.conn, *batch);
-
-    recv: ReceiveBuffer;
-    done := false;
-    while !done && wayland_receive(*s.conn, *recv) > 0 {
-        msg, size := receive_peek_message(*recv);
-        while msg != null {
-            object_id, opcode, _ := unpack_header(msg);
-            payload := msg + HEADER_SIZE;
-
-            if object_id == registry_id {
-                if opcode == WL_REGISTRY_GLOBAL {
-                    offset: u32 = 0;
-                    gname := read_u32(payload + offset);
-                    offset += 4;
-                    iface, iface_bytes := read_string(payload + offset);
-                    offset += iface_bytes;
-                    ver := read_u32(payload + offset);
-                    array_add(*s.globals, .{
-                        name = gname,
-                        interface_name = copy_string(iface),
-                        version = ver,
-                    });
-                }
-            } else if object_id == sync_id {
-                done = true;
-            }
-
-            receive_consume_message(*recv, size);
-            msg, size = receive_peek_message(*recv);
-        }
-    }
-
+    registry_id, ok := discover_globals(*s.conn, *s.recv, *s.globals);
+    if !ok  s.connection_lost = true;
     s.registry = Wl_Registry.{ id = registry_id };
-    return registry_id;
+    return registry_id, ok;
 }
 
 // Look up a global by interface name.

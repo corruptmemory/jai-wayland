@@ -205,8 +205,16 @@ init_wayland_session :: () -> bool {
     new_context := context;
     new_context.allocator.proc = pool_allocator_proc;
     new_context.allocator.data = *s.pool;
+    discovered: bool;
     push_context new_context {
-        discover_globals();
+        _, discovered = discover_globals();
+    }
+    if !discovered {
+        log("Wayland global discovery failed.", flags=.ERROR);
+        wayland_disconnect(*s.conn);
+        release(*s.pool);
+        free(s);
+        return false;
     }
 
     _, comp_ok := get_global("wl_compositor");
