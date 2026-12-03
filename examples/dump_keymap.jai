@@ -11,6 +11,8 @@ main :: () {
 
     seats := Wayland.get_seats_info();
     keyboards := Wayland.get_keyboards_info(seats);
+    // The events each keyboard got during acquisition are not used here.
+    for * keyboards  Wayland.free_captured_messages(*it.burst);
 
     if keyboards.count == 0 {
         print("No keyboards found.\n");

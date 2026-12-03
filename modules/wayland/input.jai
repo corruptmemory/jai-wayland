@@ -24,11 +24,19 @@ Keyboard_Info :: struct {
     repeat_rate: s32;   // keys/sec; 0 means repeat is disabled
     repeat_delay: s32;  // ms before repeat starts
     have_repeat_info: bool;
+    // The keyboard's other messages during its acquisition drain (every event
+    // but keymap, repeat_info included), in arrival order. The caller owns the
+    // list and frees it with free_captured_messages.
+    burst: [..] Captured_Message;
 }
 
 Pointer_Info :: struct {
     seat_index: int;
     pointer: Wl_Pointer;
+    // The messages addressed to this object during its acquisition drain, in
+    // arrival order. The caller owns the list and frees it with
+    // free_captured_messages.
+    burst: [..] Captured_Message;
 }
 
 // Discover all seats from the compositor. Binds each wl_seat global,
@@ -79,7 +87,8 @@ get_seats_info :: () -> [] Seat_Info {
 
 // Acquire keyboards from seats that have the KEYBOARD capability. Binds a
 // wl_keyboard for each and collects its initial burst: the keymap, parsed while
-// its fd is live (the fd is closed here on every path), and the repeat_info.
+// its fd is live (the fd is closed here on every path), the repeat_info, and
+// every other event the keyboard gets before the sync, captured into its burst.
 // A no_keymap or empty keymap is a WARNING (the protocol allows it); an XKB
 // keymap that cannot be mmapped is a log_error.
 get_keyboards_info :: (seats: [] Seat_Info) -> [] Keyboard_Info {
@@ -113,6 +122,9 @@ get_keyboards_info :: (seats: [] Seat_Info) -> [] Keyboard_Info {
         for *kb: keyboards {
             if it.object_id == kb.keyboard.id {
                 matched = true;
+                // keymap carries an fd, which has to be popped while the message
+                // is the head of the buffer: it is decoded here, never captured.
+                if it.opcode != WL_KEYBOARD_KEYMAP  capture_message(*kb.burst, it);
                 event: Wl_Keyboard_Event;
                 unmarshal_event(*event, it.opcode, it.payload, recv);
                 if event.kind == {
@@ -148,7 +160,9 @@ get_keyboards_info :: (seats: [] Seat_Info) -> [] Keyboard_Info {
     return keyboards;
 }
 
-// Acquire pointers from seats that have the POINTER capability.
+// Acquire pointers from seats that have the POINTER capability. Each pointer's
+// events before the sync (an enter for a surface under it, say) are captured
+// into its burst.
 get_pointers_info :: (seats: [] Seat_Info) -> [] Pointer_Info {
     ptr_count: int;
     for seats {
@@ -172,10 +186,12 @@ get_pointers_info :: (seats: [] Seat_Info) -> [] Pointer_Info {
     wl_display_sync(*batch, *display, sync_id);
     wayland_send(*batch);
 
-    // Pointer has no initial burst like keymap — just drain the sync
     for session() {
         if it.object_id == sync_id  break;
-        route_foreign(*it);
+        owner := -1;
+        for p, pi: pointers  if it.object_id == p.pointer.id { owner = pi; break; }
+        if owner >= 0  capture_message(*pointers[owner].burst, it);
+        else           route_foreign(*it);
     }
 
     return pointers;
@@ -210,9 +226,14 @@ get_pointer_event :: (header: WaylandMessageHeader, pointers: [] Pointer_Info, r
 Touch_Info :: struct {
     seat_index: int;
     touch: Wl_Touch;
+    // The messages addressed to this object during its acquisition drain, in
+    // arrival order. The caller owns the list and frees it with
+    // free_captured_messages.
+    burst: [..] Captured_Message;
 }
 
-// Acquire touch devices from seats that advertise the TOUCH capability.
+// Acquire touch devices from seats that advertise the TOUCH capability. Each
+// device's events before the sync are captured into its burst.
 get_touch_info :: (seats: [] Seat_Info) -> [] Touch_Info {
     touch_count: int;
     for seats {
@@ -236,10 +257,12 @@ get_touch_info :: (seats: [] Seat_Info) -> [] Touch_Info {
     wl_display_sync(*batch, *display, sync_id);
     wayland_send(*batch);
 
-    // Touch has no initial burst — just drain the sync.
     for session() {
         if it.object_id == sync_id  break;
-        route_foreign(*it);
+        owner := -1;
+        for t, ti: touches  if it.object_id == t.touch.id { owner = ti; break; }
+        if owner >= 0  capture_message(*touches[owner].burst, it);
+        else           route_foreign(*it);
     }
 
     return touches;
@@ -268,11 +291,16 @@ get_touch_event :: (header: WaylandMessageHeader, touches: [] Touch_Info, recv: 
 Data_Device_Info :: struct {
     seat_index: int;
     device: Wl_Data_Device;
+    // The messages addressed to this device, and to each wl_data_offer it
+    // introduced, during its acquisition drain, in arrival order. The caller owns
+    // the list and frees it with free_captured_messages.
+    burst: [..] Captured_Message;
 }
 
 // Bind the wl_data_device_manager singleton and acquire a wl_data_device per
 // seat. Returns the devices plus the bound manager (manager.id == 0 if the
-// compositor advertises no wl_data_device_manager). Mirrors get_pointers_info.
+// compositor advertises no wl_data_device_manager). Each device's events before
+// the sync, and those of the offers it introduces, are captured into its burst.
 get_data_devices_info :: (seats: [] Seat_Info) -> [] Data_Device_Info, Wl_Data_Device_Manager {
     _, has_mgr := get_global("wl_data_device_manager");
     if !has_mgr || seats.count == 0  return .[], .{};
@@ -294,12 +322,24 @@ get_data_devices_info :: (seats: [] Seat_Info) -> [] Data_Device_Info, Wl_Data_D
     wl_display_sync(*batch, *display, sync_id);
     wayland_send(*batch);
 
-    // Drain the sync. The compositor may introduce a data_offer for the current
-    // clipboard selection in this same burst; it goes to route_foreign with
-    // everything else, and we only wait for the sync to know acquisition is done.
+    // The compositor may introduce a data_offer for the current clipboard
+    // selection in this same burst, then describe it (offer, source_actions) and
+    // name it in a selection event. The offer's events are captured into the burst
+    // of the device that introduced it, so the burst replays in order.
+    Offer_Owner :: struct { offer_id: u32; device_index: int; }
+    offers: [..] Offer_Owner;
+    offers.allocator = temp;
     for session() {
         if it.object_id == sync_id  break;
-        route_foreign(*it);
+        owner := -1;
+        for d, di: devices  if it.object_id == d.device.id { owner = di; break; }
+        if owner >= 0 {
+            if it.opcode == WL_DATA_DEVICE_DATA_OFFER  array_add(*offers, .{ read_u32(it.payload), owner });
+        } else {
+            for o: offers  if it.object_id == o.offer_id { owner = o.device_index; break; }
+        }
+        if owner >= 0  capture_message(*devices[owner].burst, it);
+        else           route_foreign(*it);
     }
 
     return devices, mgr;

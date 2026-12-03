@@ -123,6 +123,48 @@ route_foreign :: (header: *WaylandMessageHeader) {
     if handler  handler(header);
 }
 
+// One message copied out of the receive buffer, so it outlives the drain that
+// saw it. Only a message that carries no fd can be captured: a captured message
+// is decoded later, and the fd FIFO cannot wait for it.
+Captured_Message :: struct {
+    object_id: u32;
+    opcode: u16;
+    payload: [] u8;
+}
+
+// Appends to list a copy of the message that header describes. The payload copy
+// is allocated with the list's allocator, so free_captured_messages frees it
+// whatever the context is then.
+capture_message :: (list: *[..] Captured_Message, header: WaylandMessageHeader) {
+    m := array_add(list);
+    m.object_id = header.object_id;
+    m.opcode    = header.opcode;
+    count := cast(s64) header.msg_size - HEADER_SIZE;
+    if count > 0 {
+        m.payload.data  = alloc(count,, list.allocator);
+        m.payload.count = count;
+        memcpy(m.payload.data, header.payload, count);
+    }
+}
+
+// A header for m, for the decoders that read a message in place (unmarshal_event
+// and the get_*_event helpers). Its payload points into m, so it is valid while m
+// is.
+captured_header :: (m: Captured_Message) -> WaylandMessageHeader {
+    return .{
+        object_id = m.object_id,
+        opcode    = m.opcode,
+        msg_size  = cast(u32) (HEADER_SIZE + m.payload.count),
+        payload   = m.payload.data,
+    };
+}
+
+// Frees every captured payload and the list's storage; the list is left empty.
+free_captured_messages :: (list: *[..] Captured_Message) {
+    for list.*  if it.payload.count  free(it.payload.data,, list.allocator);
+    array_reset(list);
+}
+
 for_expansion :: (session: *WaylandSession, body: Code, flags: For_Flags) #expand {
     // Drain the PERSISTENT receive buffer owned by the session, not a fresh
     // local one. Leftover (already-read-but-not-peeked) messages survive across

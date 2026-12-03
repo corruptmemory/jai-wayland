@@ -47,6 +47,9 @@ main :: () {
     seats := get_seats_info();
     keyboards := get_keyboards_info(seats);
     pointers := get_pointers_info(seats);
+    // The events each device got during acquisition are not used here.
+    for * keyboards  free_captured_messages(*it.burst);
+    for * pointers   free_captured_messages(*it.burst);
     keymap: Keymap;
     if keyboards.count > 0 {
         // get_keyboards_info parsed the keymap as it arrived.
