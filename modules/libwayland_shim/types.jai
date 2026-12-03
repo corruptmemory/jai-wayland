@@ -76,6 +76,19 @@ Wl_Proxy :: struct {
     queue:     *Wl_Event_Queue;  // dispatch queue (default unless set_queue/create_wrapper)
     listener:  *void;            // ptr to a flat [event_count] of #c_call fn-ptrs (vtable)
     user_data: *void;
+    // Set when the compositor's wl_display.delete_id for this id arrives while the
+    // proxy is live (libwayland's WL_PROXY_FLAG_ID_DELETED): no event will follow,
+    // so destroying it needs no zombie.
+    id_deleted: bool;
+}
+
+// A destroyed proxy the compositor may still send events to: its id is
+// client-allocated, its interface has an event that carries fds, and its
+// wl_display.delete_id has not arrived. Kept so those events' fds are read and
+// closed; retired by the delete_id.
+Zombie_Proxy :: struct {
+    id:         u32;
+    interface_: *wl_interface;
 }
 
 // A dispatch queue: events routed here at read time, drained by wl_display_dispatch_queue.
@@ -96,6 +109,7 @@ Wl_Display :: struct {
     default_queue: Wl_Event_Queue;
     proxies:       [..] *Wl_Proxy;  // id → proxy (linear scan; slice-1 object counts are small)
     queues:        [..] *Wl_Event_Queue;
+    zombies:       [..] Zombie_Proxy;  // bounded by the compositor's delete_ids, as in libwayland
 }
 
 // ── Proxy registry helpers (slice-1: linear scan) ──
@@ -116,6 +130,57 @@ unregister_proxy :: (display: *Wl_Display, id: u32) {
             return;
         }
     }
+}
+
+// The number of fds event opcode of interface_ carries: one per 'h' in its
+// signature. 0 for a null interface or an opcode past its event_count.
+event_fd_count :: (interface_: *wl_interface, opcode: u16) -> s32 {
+    if interface_ == null || cast(s32) opcode >= interface_.event_count  return 0;
+    count: s32 = 0;
+    for c: to_string(interface_.events[opcode].signature)  if c == #char "h"  count += 1;
+    return count;
+}
+
+// True when any event of interface_ carries an fd.
+interface_has_fd_event :: (interface_: *wl_interface) -> bool {
+    if interface_ == null  return false;
+    for 0..interface_.event_count - 1  if event_fd_count(interface_, cast(u16) it) > 0  return true;
+    return false;
+}
+
+// Stops routing events to proxy's id. When the id is client-allocated, the
+// interface has an fd-carrying event, and the compositor has not yet sent the
+// id's wl_display.delete_id, the id is kept as a zombie until it does, so the fds
+// of events already on their way are read and closed rather than left in the
+// incoming fd queue. A proxy that is not registered (a second destroy) changes
+// nothing. A wrapper shares its object's id, so the registered object's state
+// decides.
+destroy_proxy_record :: (display: *Wl_Display, proxy: *Wl_Proxy) {
+    registered := find_proxy(display, proxy.id);
+    if registered == null  return;
+    unregister_proxy(display, registered.id);
+    if registered.id >= Way.WAYLAND_SERVER_ID_START || registered.id_deleted  return;
+    if !interface_has_fd_event(registered.interface_)  return;
+    array_add(*display.zombies, .{ id = registered.id, interface_ = registered.interface_ });
+}
+
+// The zombie for id, or null. The pointer is into display.zombies, so a later add
+// or retire can move what it points at.
+find_zombie_proxy :: (display: *Wl_Display, id: u32) -> *Zombie_Proxy {
+    for * display.zombies  if it.id == id  return it;
+    return null;
+}
+
+// Forgets the zombie for id, the compositor's wl_display.delete_id having said no
+// more events will come for it. Returns false when there was none.
+retire_zombie_proxy :: (display: *Wl_Display, id: u32) -> bool {
+    for display.zombies {
+        if it.id == id {
+            remove it;
+            return true;
+        }
+    }
+    return false;
 }
 
 // Allocate + register a fresh proxy of `interface`, assigned to `queue`.

@@ -4,7 +4,7 @@
 // The trivial half of bucket 3: the core wl_* the ICD imports that are pure
 // accessors / list ops / flush — no engine, just a few lines each over our backing
 // structs. All #program_export #c_call. Those that call a context-using Jai proc
-// (unregister_proxy, wayland_send) install shim_context first; the pure field/list
+// (destroy_proxy_record, wayland_send) install shim_context first; the pure field/list
 // ones need no context.
 
 // ── wl_list: libwayland's intrusive doubly-linked list (the ICD uses it for its own
@@ -51,9 +51,10 @@ wl_proxy_get_id :: (proxy: *Wl_Proxy) -> u32 #c_call {
 wl_proxy_destroy :: (proxy: *Wl_Proxy) #c_call {
     ctx := shim_context;
     push_context ctx {
-        unregister_proxy(proxy.display, proxy.id);
-        // slice-1: stop routing events to this id; heap memory is leaked rather
-        // than risk freeing the display's embedded proxy. Lifetimes tighten later.
+        // Stops routing events to this id, keeping a zombie when its in-flight
+        // events may carry fds. The heap proxy is not freed: the display's own
+        // proxy is embedded in the display.
+        destroy_proxy_record(proxy.display, proxy);
     }
 }
 

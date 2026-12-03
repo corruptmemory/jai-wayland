@@ -88,11 +88,11 @@ marshal_impl :: (proxy: *Wl_Proxy, opcode: u32, new_iface: *wl_interface, new_ve
     }
     Way.message_queue(*display.out, buf.data, off);
 
-    // A destructor request folds destruction in: stop routing events to this id.
-    // (slice-1: unregister only; we leak the heap proxy rather than risk freeing the
-    // display's embedded proxy — lifetimes get tightened once the path is proven.)
+    // A destructor request folds destruction in: stop routing events to this id,
+    // keeping a zombie when its in-flight events may carry fds. The heap proxy is
+    // not freed: the display's own proxy is embedded in the display.
     if (flags & WL_MARSHAL_FLAG_DESTROY) != 0 {
-        unregister_proxy(display, proxy.id);
+        destroy_proxy_record(display, proxy);
     }
 
     return created;

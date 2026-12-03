@@ -181,6 +181,17 @@ read_socket :: (display: *Wl_Display, timeout_ms: s32) -> bool {
 
 // Move every complete message currently in the ReceiveBuffer into its target proxy's
 // queue (copying payload + fds so the buffer can be compacted). Public for unit tests.
+//
+// A wl_display.delete_id retires the zombie for its id, or marks the live proxy
+// with that id as id_deleted; the event is queued as any other. An event for a
+// zombie has its fds popped and closed and is not queued. An event for an id with
+// neither a proxy nor a zombie is queued with no fds popped: usually a late event
+// for a destroyed object with no fd event (a wl_buffer.release after the buffer's
+// destroy is an ordinary race), which dispatch drops, or one for a server-created
+// object in the same read as the event creating it, which decode_and_dispatch
+// delivers if it fits. An event whose opcode its proxy's interface does not define
+// is logged as an error and dropped; its fds, whose count is unknown, stay in the
+// incoming fd queue.
 demux_buffer :: (display: *Wl_Display) {
     while true {
         src, size := Way.receive_peek_message(*display.in_buf);
@@ -189,13 +200,33 @@ demux_buffer :: (display: *Wl_Display) {
         object_id, opcode, _ := Way.unpack_header(src);
         proxy := find_proxy(display, object_id);
 
-        // How many fds belong to this event? (one per 'h' in its signature)
-        fd_count := 0;
-        if proxy != null && proxy.interface_ != null && cast(s32) opcode < proxy.interface_.event_count {
-            ev_msg := proxy.interface_.events + opcode;
-            sig := to_string(ev_msg.signature);
-            for c: sig  if c == #char "h"  fd_count += 1;
+        if object_id == 1 && opcode == Way.WL_DISPLAY_DELETE_ID && size >= 12 {
+            deleted := Way.read_u32(src + 8);
+            if !retire_zombie_proxy(display, deleted) {
+                live := find_proxy(display, deleted);
+                if live != null  live.id_deleted = true;
+            }
         }
+
+        if proxy == null {
+            zombie := find_zombie_proxy(display, object_id);
+            if zombie != null {
+                for 1..event_fd_count(zombie.interface_, opcode) {
+                    fd := Way.receive_pop_fd(*display.in_buf);
+                    if fd >= 0  close(fd);
+                }
+                Way.receive_consume_message(*display.in_buf, size);
+                continue;
+            }
+        } else if proxy.interface_ == null || cast(s32) opcode >= proxy.interface_.event_count {
+            log_error("libwayland_shim: event for object % has opcode %, which its interface does not define; dropped, and any fds it carried were left in the incoming fd queue, which may now be out of step with its messages",
+                      object_id, opcode);
+            Way.receive_consume_message(*display.in_buf, size);
+            continue;
+        }
+
+        // One fd per 'h' in the event's signature.
+        fd_count := ifx proxy != null then event_fd_count(proxy.interface_, opcode) else 0;
 
         qe: Queued_Event;
         qe.object_id = object_id;
@@ -221,16 +252,29 @@ demux_buffer :: (display: *Wl_Display) {
 }
 
 // Decode + invoke every pending event on `queue`, then clear it. Public for unit tests.
+// A delivered event's fds belong to its listener; an event not delivered (its proxy
+// gone, no listener, or no handler for its opcode) has its fds closed. An event
+// read before its proxy existed (a server-created object's proxy is made when the
+// event creating it is dispatched) is delivered only when it fits the interface: a
+// defined opcode and no fds, since demux popped none for it. One that does not fit
+// is logged as an error and dropped.
 decode_and_dispatch :: (queue: *Wl_Event_Queue) -> int {
     display := queue.display;
     dispatched := 0;
 
     for ev: queue.pending {
         proxy := find_proxy(display, ev.object_id);
-        if proxy == null || proxy.listener == null  continue;
-
-        fn_ptr := (cast(**void) proxy.listener)[ev.opcode];
-        if fn_ptr == null  continue;
+        fn_ptr: *void;
+        if proxy != null && !event_fits_proxy(proxy, ev) {
+            log_error("libwayland_shim: event for object % (opcode %) was read before its proxy existed and does not fit its interface; dropped, and any fds it carried were left in the incoming fd queue, which may now be out of step with its messages",
+                      ev.object_id, ev.opcode);
+        } else if proxy != null && proxy.listener != null {
+            fn_ptr = (cast(**void) proxy.listener)[ev.opcode];
+        }
+        if fn_ptr == null {
+            for ev.fds  if it >= 0  close(it);
+            continue;
+        }
 
         msg := proxy.interface_.events + ev.opcode;
         sig := to_string(msg.signature);
@@ -297,6 +341,13 @@ decode_and_dispatch :: (queue: *Wl_Event_Queue) -> int {
 }
 
 #scope_module
+
+// True when ev can be decoded against proxy's interface: a defined opcode, and the
+// fds its signature names. An event demuxed with its proxy always fits.
+event_fits_proxy :: (proxy: *Wl_Proxy, ev: Queued_Event) -> bool {
+    if proxy.interface_ == null || cast(s32) ev.opcode >= proxy.interface_.event_count  return false;
+    return ev.fds.count == event_fd_count(proxy.interface_, ev.opcode);
+}
 
 // Call a listener fn ptr through the fixed wide signature; `n` real slots, rest zero.
 invoke_listener :: (fn_ptr: *void, slots: [MAX_EVENT_SLOTS] u64, n: int) {
