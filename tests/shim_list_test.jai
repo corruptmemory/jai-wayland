@@ -1,5 +1,5 @@
-// Unit test for libwayland_shim wl_list + proxy accessors (Task 4).
-// ~/jai/jai/bin/jai-linux tests/shim_list_test.jai
+// Unit test for libwayland_shim wl_list + proxy accessors.
+// Run: ./build.sh - shim_test
 
 #import "Basic";
 S :: #import,dir "../modules/libwayland_shim";

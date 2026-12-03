@@ -1,5 +1,5 @@
-// Unit test for the libwayland_shim event/dispatch engine (Task 5).
-// ~/jai/jai/bin/jai-linux tests/shim_dispatch_test.jai
+// Unit test for the libwayland_shim event/dispatch engine.
+// Run: ./build.sh - shim_test
 //
 // Crafts a synthetic compositor event, runs it through demux_buffer +
 // decode_and_dispatch, and asserts the decoded args arrive at a REAL-signature

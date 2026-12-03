@@ -1,5 +1,5 @@
-// Unit test for the libwayland_shim runtime marshaller (Task 2).
-// Standalone program: ~/jai/jai/bin/jai-linux tests/shim_marshal_test.jai
+// Unit test for the libwayland_shim runtime marshaller.
+// Run: ./build.sh - shim_test
 //
 // Builds synthetic wl_interface/wl_message graphs, calls the exported
 // wl_proxy_marshal_array_flags, and asserts the exact wire image it appended to the
