@@ -1,0 +1,295 @@
+# game-bootstrap → jai-wayland: the combined backport audit
+
+> 2026-12-03, against master `7b4a20d`, for branch `backport/game-bootstrap-combined`.
+> Two agents back-ported game-bootstrap's 2026-11-28 Wayland fixes independently:
+> branch A, `worktree-backport-gb-wayland-2` (12 commits, 183 tests in 15 suites, live-checked),
+> and branch B, `backport/game-bootstrap-wtype` (8 commits, 198 tests in 15 suites, no live
+> checks). Neither is complete. This audit rules, item by item, what the combined branch takes
+> from each, and adds what both missed. The plan that executes it is
+> `2026-12-03-game-bootstrap-combined-backport-plan.md`.
+>
+> Sources, all read at the commit: game-bootstrap `15b620b`, `f2ad9fc`, `7b59381`, `3803d84`
+> (its design record is `docs/plans/2026-11-28-wtype-keymap-fd-desync-design.md` there),
+> `8739ce6`, `ed405c6` and `docs/TODO.md`; both branches' diffs against master; this repo's
+> 2026-10-26 audit (its deferred list and V2 invariants). `git log --since=2026-10-26` in
+> game-bootstrap shows no other commit touching its Wayland stack or wire module.
+
+## What game-bootstrap fixed
+
+`wtype -k F1` quit the game. Incoming fds ride a FIFO (`ReceiveBuffer.in_fds`) apart from the
+message bytes, and only decoding a message pops its fds. A roundtrip that consumed a dmabuf
+feedback's `FORMAT_TABLE` without decoding it left that fd at the head of the FIFO, so every
+later fd consumer read its predecessor's file: wtype's keymap mapped a format table, and the
+restored keymap mapped wtype's and decoded F1 as Escape.
+
+The fixes, in its own numbering: every roundtrip routes what it does not own (W1); a destroyed
+object whose events carry fds is a "zombie" until `wl_display.delete_id` (W2); a keymap that
+fails turns keysym decode off (W3); an fd shorter than its advertised size is refused before
+mapping (W4); the dmabuf modifier's high word (W5); the fd in key traces (W6). Two review rounds
+added: every owned keyboard event reaches its handler, the zombie table evicts oldest-first, and
+more tests. `3803d84` added the first-bytes quote in the keymap error and a receive timeout in the
+test harness. `8739ce6` is the Jai 0.2.032 `NewArray` rename in vendored Vulkan. `ed405c6`, a
+comment pass, carried wire fixes: `""` as a real empty string, null only for `allow-null`
+arguments, and dead code removed. `docs/TODO.md` records the generator writing every typed
+`new_id` first.
+
+## Ledger
+
+One row per bullet of each source commit and per relevant `docs/TODO.md` entry. "Here" is
+master `7b4a20d`. Rulings: **A**, **B**, **combined**, **new** (neither branch has it), or
+**n/a**.
+
+### `15b620b` (the wtype fix)
+
+| Item | Here | A | B | Ruling |
+|---|---|---|---|---|
+| Roundtrips route foreign messages (W1) | done 2026-10-26 (`route_foreign`) | untouched | untouched | n/a: already here |
+| Zombies (W2) | missing; the router's comment says so | table in the session; drained in both readers of the session buffer (`for session()` and `wl_pump`) | table in the session; drained in `Wayland_Support`'s router only | combined: A's placement, because the feedback helpers that destroy the object run in bare sessions too (`hello_gl`, `hello_vulkan_dmabuf`) and those have no router; plus four of B's tests |
+| A failed keymap turns decode off (W3) | the turn-off exists, the failure is never detected | needs both sections and at least one key with a keysym; the cause is returned to the caller, who logs it with the keyboard id | needs both sections; `parse_keymap_fd` logs | combined: A's code (a keymap that yields no keysym decodes every key as 0, so calling it valid hides the failure; a returned cause is testable without a logger); plus B's recovery tests and a repeatable real-layout test |
+| `mmap_fd_readonly` (W4) | missing; `append_feedback_format_table` fails silently | same helper; callers log the three causes apart | same helper; "the fd FIFO may have slipped" wording | combined: A's code; B's write-only memfd for the mmap-failure tests (A's directory fd depends on `/` reporting a nonzero size) |
+| Modifier high word (W5) | done 2026-10-26 (`make_drm_modifier`) | untouched | untouched | n/a |
+| Key traces print the fd (W6) | done | untouched | untouched | n/a |
+| Headless fake-compositor tests, mutation-checked | per-suite socketpair tests | 6 zombie tests, fd and keymap tests | 12 router tests, more fd and keymap tests | combined: see each row |
+
+### `f2ad9fc` (review round 1)
+
+| Item | Here | A | B | Ruling |
+|---|---|---|---|---|
+| Feedback roundtrips drain through the session (error logged, ping answered) | done: `collect_dmabuf_feedback` is a `for session()` loop | untouched | untouched | n/a |
+| Every owned keyboard event reaches its handler | `repeat_info` kept; `enter`, `modifiers`, `key` dropped during acquisition | not done (missed) | done, through two new callback hooks on `WaylandSession` | new: data-shaped (section "The acquisition burst"); B's tests adapted |
+| Tests: fd FIFO drained and open-fd count at baseline | partly | FIFO and EOF asserts | baseline in every fake-session test | combined: new tests assert both |
+| Tests: full zombie table; `delete_id` during a feedback roundtrip | none | full table | both | combined: B's `delete_id`-during-roundtrip test is ported |
+
+### `7b59381` (review round 2)
+
+| Item | Here | A | B | Ruling |
+|---|---|---|---|---|
+| Retiring a zombie shifts down (slot 0 stays the oldest) | n/a | done, tested | done, tested | A: it comes with A's table |
+| `discover_globals` named as the one roundtrip outside the routing rule | it reads into a throwaway buffer | untouched; commit `38100f8` wrongly claims the session buffer is the only reader | documented as the exception | new: fixed instead of documented (section "Missed by both") |
+| Tests: feedback events after the sync in the same read; connection lost mid-roundtrip | none | both | both | A: its versions arrive with the zombie commit |
+
+### `3803d84` (bake-off additions)
+
+| Item | Here | A | B | Ruling |
+|---|---|---|---|---|
+| Output modes arriving during a roundtrip are applied | n/a: `wl_output_cap` runs its own `get_screens_info` roundtrip | - | - | n/a |
+| The keymap error quotes the keymap's first bytes | missing | `keymap_text_start`, in the returned cause | `escape_first_bytes` into a stack buffer, logged | A: same output, and it arrives with A's keymap commit |
+| The fake compositor cannot hang the suite (2 s receive timeout) | missing | a shared fixture and a test of it | inline, on both socket ends | A: one fixture file; new tests also set it on the server end when they read requests back, and assert the session did not lose its connection (B's practice) |
+| A key held across a keymap change can stick | present | recorded | recorded | out of scope (below) |
+
+### `8739ce6` (Jai 0.2.032)
+
+| Item | Here | A | B | Ruling |
+|---|---|---|---|---|
+| Vendored Vulkan passes `NewArray`'s renamed `initialize` | 52 stale calls in `modules/Vulkan`; nothing calls them, so the build is clean | renamed, proven with a probe | not done | A |
+| Vendored Simp `bitmap.jai`, same rename | four examples fail to compile | renamed | renamed | A: one commit covers both |
+| Version stamp | says 0.2.030 | 0.2.032 in `CLAUDE.md`, `README.md`, `build.sh` | left at 0.2.030 | A's values, written in the docs task |
+
+### `ed405c6` (comment pass, wire-module changes only)
+
+| Item | Here | A | B | Ruling |
+|---|---|---|---|---|
+| By-type `wl_registry_bind` calls the explicit overload | done 2026-10-26 | - | - | n/a |
+| `wayland_receive` closes overflowing fds and fails on `MSG_CTRUNC` | done (d18d004) | - | - | n/a |
+| `""` is an empty string; null only where the protocol allows it | `""` goes out as null | done: `write_nullable_string`, `@nullable` note, the shim's marshaller | not done | A |
+| Guards are `fatal_error`, not `assert` | done differently: logged refusals, no asserts in `modules/wayland` | - | - | n/a |
+| `is_fd_type` / `is_fixed_type` compare type identity | shape-and-name checks | left alone | left alone | n/a: hygiene, no defect |
+| Dead code: `xkb.jai`, `pick_format*`, `wayland_send_receive` | `xkb.jai` is this repo's keymap parser; the other two are public helpers that take the caller's buffer | kept | kept | n/a: a library keeps its API |
+| Dead code: the self-draining feedback collectors | none here | - | - | n/a |
+| Dead code: `discover_globals` | used by `init_wayland_session` and `hello_globals` | kept | kept | new: kept and fixed |
+| The generator's unreachable untyped-`new_id` branch | present, with the old string rule | deleted | untouched | A: part of the `""` commit |
+| The generator stops emitting `// TODO(Phase 4): destroy_proxy(self);` | emitted into 154 generated files; interface structs have carried only an id since Phase 4 | untouched | untouched | new: remove it and regenerate, in its own commit |
+
+### `docs/TODO.md`
+
+| Item | Here | A | B | Ruling |
+|---|---|---|---|---|
+| A typed `new_id` is always written first | same bug: `wp_presentation.feedback` and `zwp_fullscreen_shell_v1.present_surface_for_mode` are malformed; nothing calls them | a non-leading typed `new_id` rides the args struct at its XML position | not done | A, plus a new task for the two shapes A's code still gets wrong |
+| `first.jai` loses a `print` before `exit(1)` | the failing paths here use `log_error` or `compiler_report`; three `print(...workspace creation failed...); return;` paths end the build with exit 0 | - | - | out of scope: not Wayland; noted below |
+| HUD rebuild, `slang_support` entries | n/a: no such code here | - | - | n/a |
+
+### Items only one branch raised
+
+| Item | A | B | Ruling |
+|---|---|---|---|
+| `wayland_send(drain=true)` removed | removed; no test (the compiler rejects a caller) | removed; a test that a send leaves pending traffic; a comment in `hello_window` saying why no drain is needed | combined: A's commit, reworded (its message claims the session buffer is the only reader of the socket, false until `discover_globals` is fixed), with B's comment. B's test is not ported: it pins the absence of code that no longer exists |
+| `wl_acquire_input` with no session | crashes after logging (master's behaviour) | logs, acquires nothing, and a later call can acquire | B, adapted, inside the acquisition task |
+| Connection-loss tests (one error, drains inert afterwards) | none | three, pinning behaviour that already existed | B: two are ported (`for session()` and `wl_pump`); the receive-error variant repeats `wire_test` |
+| `CLAUDE.md` | 105 KB to 112 KB | 105 KB to 131 KB, and it rewrote the "no inversion of control" sentence | neither text is carried over; the docs task writes it once, lean, with that sentence unchanged in meaning |
+
+## The acquisition burst (Jim's decision a)
+
+`get_keyboards_info` consumes its keyboard's `enter`, `modifiers` and `key` events without
+acting on them; `get_pointers_info`, `get_touch_info` and `get_data_devices_info` send the
+events of the objects they are creating to `route_foreign`, where the router cannot match them
+because the object is in no array until the call returns. So keyboard focus can read false
+until a refocus, the pointer position is unknown until the first motion, and the selection the
+compositor announces during acquisition is lost, so a paste finds nothing until the selection
+changes. This is V2 invariant 8 of the October audit.
+
+**Shape: the drain returns its burst as data, and the caller replays it.** Each `get_*_info`
+copies every message addressed to an object it created into that object's record
+(`Keyboard_Info.burst`, `Pointer_Info.burst`, `Touch_Info.burst`, `Data_Device_Info.burst`), as
+a `Captured_Message`: object id, opcode, and an owned copy of the payload. After the call
+returns, `wl_acquire_input` stores the records, installs the keymap, and passes each captured
+message to `wl_route_message`, the router the pump already uses, which now matches the object
+and decodes it through the existing handlers. `foreign_handler` stays the session's only hook.
+
+- **Raw messages, not decoded events.** A decoded event borrows from the receive buffer and
+  from temporary storage (strings, arrays, object pointers), so storing one past the drain
+  would dangle. A raw copy is decoded at replay time exactly as the pump decodes a live message.
+- **No fd is ever captured.** An fd leaves the FIFO when its message is decoded, so an
+  fd-bearing event must be decoded inside the drain. The only one in these bursts is
+  `wl_keyboard.keymap`, which `get_keyboards_info` already parses and closes on arrival; it is
+  not captured. No pointer, touch, data-device or data-offer event carries an fd.
+- **The data-offer pitfall.** `wl_data_device.data_offer` introduces a server-allocated
+  `wl_data_offer`, whose `offer` (MIME type) events follow in the same burst, before
+  `selection`. With replay after the drain, the router does not know the offer during the
+  drain and would drop those events. So the data-device drain reads the new id out of every
+  `data_offer` it captures, and captures the messages addressed to those offer ids too, into
+  the introducing device's burst, in arrival order. Replay then delivers `data_offer`, the
+  offer's MIME events and `selection` in the original order, and the handler tracks the offer
+  before its MIME events arrive.
+- **Keys decode with the keymap.** Replay runs after `wl_acquire_input` installs the keymap,
+  so a `key` in the burst gets its keysym. B's hook ran before the keymap existed and decoded
+  keysym 0.
+- **Touch is included** for the same reason as the pointer, at the cost of a few lines: the
+  invariant then holds for all four acquisition drains.
+
+A bare session gets the same records and can decode a captured message with the existing
+`get_keyboard_event` family through `captured_header`. The raw examples do not use their bursts
+and free them.
+
+**What live checks can show.** A compositor sends `wl_keyboard.enter` and the selection when
+the surface gains focus, which for a Simp program is normally after its first commit, later
+than the acquisition. Then the burst holds only the keymap and `repeat_info`, and master
+already works. The fix matters when input is acquired after the window is mapped and focused.
+`wl_acquire_input`'s log line reports how many burst events it replayed, so each live run
+records which case it was. The headless tests are the proof of the fix; the live runs prove no
+regression.
+
+## Missed by both branches
+
+1. **`discover_globals` discards what it reads.** Both overloads (`modules/wayland/registry.jai`)
+   read the socket into a local `ReceiveBuffer` and drop it on return. After the sync's `done`
+   the compositor sends `wl_display.delete_id` for the callback, on every connection; a registry
+   event can follow too. If a read ends partway through one of those, the rest lands at the head
+   of `session.recv` and is parsed as a header. Fix: one implementation that reads into the
+   caller's buffer and stops at the sync's `done`, leaving what follows buffered; the session
+   overload passes `session.recv`. It also reports a lost connection and a `wl_display.error`
+   instead of returning a short list.
+2. **The pointer and touch bursts** (above). The October audit names the pointer `enter`.
+3. **Generator shapes A's fix still gets wrong.** A destructor with a non-leading typed
+   `new_id`, and a request with two `new_id` arguments, would send a struct field that is never
+   filled, as 0. No vendored protocol has either. Fix: all three request kinds fill a carried
+   `new_id` the same way, which covers the destructor; a request with more than one `new_id`
+   cannot be expressed by a signature with one `new_id` parameter, so the generator refuses it
+   with an error naming the request, and `generate_main` stops before writing any file.
+4. **The libwayland shim strands and leaks fds** (`modules/libwayland_shim/queues.jai`). It only
+   backs the unused `hello_vkwl_swapchain` path. Two defects:
+   - `demux_buffer` takes an event's fd count from its proxy's interface. For a proxy the ICD
+     has destroyed it finds none and assumes 0, so the event's fds stay in `in_fds` and every
+     later fd-bearing event gets its predecessor's. Mesa's WSI creates and destroys
+     `zwp_linux_dmabuf_feedback_v1` objects, whose `format_table` carries an fd.
+   - `decode_and_dispatch` skips an event whose proxy is gone or has no listener and frees the
+     fd array without closing the fds.
+
+   Fix, as libwayland does it: destroying a client-allocated proxy whose interface has an
+   fd-carrying event leaves a zombie (id and interface) until `wl_display.delete_id`;
+   `demux_buffer` uses the zombie's interface to pop the right number of fds and closes them;
+   an undelivered event's fds are closed at dispatch. A `delete_id` that arrives while the
+   proxy is still live marks it, and destroying a marked proxy leaves no zombie (libwayland's
+   `WL_PROXY_FLAG_ID_DELETED`); without that, every such zombie would outlive its id. An event
+   for an id with neither a proxy nor a zombie is dropped without an error: only fd-less
+   interfaces get there legitimately, as a late `wl_buffer.release` does. Server-allocated ids
+   get no zombie: the compositor sends no `delete_id` for them, and no vendored interface
+   created by an event carries fds in its own events.
+5. **The shim's three test programs are outside `./build.sh`.** They are compiled by hand
+   (`jai-linux tests/shim_*_test.jai`). A `shim_test` target puts them in the gate; a probe on
+   a scratch worktree showed the three build and pass through `build_and_run_test` unchanged.
+6. **`keymap` validity against real layouts is not repeatable.** A checked four `xkbcli`
+   layouts by hand with a scratch program. A test that runs `xkbcli compile-keymap` for eleven
+   layouts and SKIPs loudly without `xkbcli` keeps the check in `xkb_test`.
+7. **`get_default_dmabuf_feedback`'s zombie is untested in A** (its tests use the surface
+   variant), so deleting that `note_zombie` call fails nothing. B has the test; it is ported.
+8. **The stale destructor TODO** in 154 generated files (ledger, `ed405c6`).
+9. **A's comments name arguments in capitals** (`FD`, `SIZE`, `SESSION`), the Emacs Lisp
+   convention. This repo's Jai comments name them as declared. The docs task normalises the
+   comments the cherry-picks bring in.
+
+A's unrecorded review findings are covered: the false claim in `38100f8` (reworded, and made
+true by item 1), the shim (item 4), the generator (item 3), and the ragged comment wrap in
+`wl_route_message`'s header (rewrapped in the zombie task).
+
+## Out of scope
+
+Known in both branches and in game-bootstrap, and not requested:
+
+- **A key held across a keymap change can stick.** Press and release each decode through the
+  keymap current at the time. The fix (remember the decoded key at press) changes behaviour on
+  both backends; game-bootstrap recorded it unfixed too.
+- **`collect_dmabuf_feedback` appends a second parameter set** arriving within one roundtrip
+  instead of replacing the first. Unlikely for a transient feedback; the fix belongs with V2's
+  persistent feedback objects.
+- **`create_window_wayland` drops a `close`** for the new window that arrives before its first
+  configure. No fd is involved; it is window-lifecycle work.
+- **`wl_keyboards[0].keymap` goes stale** after a mid-session `keymap`; only `wl_keymap` is
+  updated. Nothing reads the record's copy after acquisition.
+
+Found while auditing, also left alone:
+
+- The raw examples (`hello_window`, `hello_gl`, `hello_vulkan_dmabuf`) run bare sessions whose
+  loops skip unowned messages, and `hello_window` / `hello_gl` leak a mid-session keymap fd.
+  `CLAUDE.md` documents both. The session-level zombie drain does cover the feedbacks they
+  destroy.
+- A zombie the full table forgot (32 destroys unanswered), and a destroyed object of a kind the
+  table does not record, still strand an fd. V2 invariant 2 (a per-object interface registry)
+  remains open.
+- `first.jai`'s three "workspace creation failed" paths print and return, so the build exits 0.
+- The shim's long-lived batch stays poisoned after one overflow (October deferred list).
+
+## What happens to the branches' own documents
+
+Not carried over: A's audit and plan (`2026-12-03-game-bootstrap-fd-backport-audit.md`,
+`...-fd-backports-plan.md`), B's plan and execution record
+(`2026-12-02-game-bootstrap-wtype-backports-plan.md`, `...-execution.md`), and the Status
+section B appended to the October audit. This audit supersedes them, and the rulings above
+record what was taken from each. The October audit gets one short status note (plan, docs
+task): which deferred items and which V2 invariants this round closed.
+
+For the record, since the branches will be deleted: A's code was live-checked on 2026-12-03 on
+the desktop (RX 7900 GRE, Hyprland 0.56.2): `hello_clipboard` under `strace` through three
+rounds of `wtype -k F1`, `wtype a` and `ydotool key 30:1 30:0`, with all 12 mid-session keymaps
+valid and each keymap `mmap` using the fd its `recvmsg` had just delivered; clipboard copy and
+paste; `hello_window` quit by `ydotool`; `hello_vulkan_dmabuf` for 300 frames; `hello_simp`,
+`skeletal_animation` and `getrect_example` rendering and closing. Those checks are repeated on
+the combined branch, because the acquisition path they exercise changes.
+
+## Status
+
+To be filled by the executor.
+
+| Plan task | Commit | Proof (tests, mutation checks) |
+|---|---|---|
+| 1 | | |
+| 2 | | |
+| 3 | | |
+| 4 | | |
+| 5 | | |
+| 6 | | |
+| 7 | | |
+| 8 | | |
+| 9 | | |
+| 10 | | |
+| 11 | | |
+| 12 | | |
+| 13 | | |
+| 14 | | |
+| 15 | | |
+
+**Gate:** suites and test count; `compile_only` results; `ldd` results.
+
+**Cross-model review:** `codex review` findings and what was done with each.
+
+**Live checks:** date, machine, compositor version, and each check's result, with the number of
+burst events `wl_acquire_input` reported for each run.
