@@ -60,9 +60,10 @@ discover_globals :: (conn: *Connection, recv: *ReceiveBuffer, globals: *[..] Glo
             msg, size = receive_peek_message(recv);
         }
 
-        // wayland_receive logs every result <= 0 with its cause.
-        if wayland_receive(conn, recv) <= 0  return registry_id, false;
+        if wayland_receive(conn, recv) <= 0  break;
     }
+    // wayland_receive logged the cause of the result <= 0 that ended the loop.
+    return registry_id, false;
 }
 
 // discover_globals on the context's session: reads into the session's receive
