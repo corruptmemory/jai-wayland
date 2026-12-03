@@ -272,8 +272,8 @@ To be filled by the executor.
 | Plan task | Commit | Proof (tests, mutation checks) |
 |---|---|---|
 | 1 | `3e7ac0c` `911edaf` `7ca18c8` `febf017` `19f02ef` `098bcd7` `6702bdc` `ab7b339` (A's eight, picked without conflict; `38100f8` reworded) | 15 suites, 181 PASS, all exit 0; `compile_only` `simp_example` `invaders` `hello_vulkan_dmabuf` `hello_shim_registry` exit 0. Mutations: size check removed → `test_mmap_fd_readonly_refuses_short_file`; keysym-less keymap accepted → `test_parse_rejects_keymap_without_keysyms`; iterator zombie drain removed → `test_feedback_zombie_closes_late_format_table`; `new_id_in_args_struct` false, regenerated → `test_generate_request_args_new_id_not_first` and `test_presentation_feedback_wire_order`; `write_string("")` length 0 → `test_marshal_string_empty`; no `initialized =` left in `modules/Vulkan` or `modules/Simp` |
-| 2 | | |
-| 3 | | |
+| 2 | `aa75dbd` | A's `81b02e9` applied (tests plus two comments); `tests/fixtures/write_only_memfd.jai` replaces the `/` fd in both tests, which now also assert `errno=13`. `dmabuf_test` 7, `input_test` 9 PASS. Mutation: the mmap-branch `log_error` suppressed → `test_format_table_mmap_failure_is_an_error` (a whole-branch silent return trips the earlier short-file test first) |
+| 3 | (this row's commit) | No production change needed: `test_keyboards_info_valid_garbage_valid_recovers` (three keymaps in one acquisition), `test_pump_keymap_garbage_turns_decode_off_and_recovers`, `test_pump_keymap_one_nul_byte_is_an_error`, `test_parse_accepts_real_layouts` (all eleven layouts compiled by `xkbcli` 1.13.2 and parsed; no SKIP). `input_test` 12, `xkb_test` 9 PASS. Mutation: a keymap without `xkb_keycodes` accepted → `test_pump_garbage_keymap_is_an_error` fails first; with it and the acquisition test skipped, `test_pump_keymap_garbage_turns_decode_off_and_recovers` fails on its own |
 | 4 | | |
 | 5 | | |
 | 6 | | |

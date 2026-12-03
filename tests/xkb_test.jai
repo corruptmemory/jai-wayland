@@ -3,6 +3,7 @@
 
 #import "Basic";
 #import "String";
+#import "Process";
 Wayland :: #import,dir "../modules/wayland";
 
 #load "fixtures/xkb_sample_keymap.jai";
@@ -91,6 +92,59 @@ main :: () {
     test_parse_rejects_missing_symbols();
     test_parse_rejects_keymap_without_keysyms();
     test_keymap_text_start_escapes();
+    test_parse_accepts_real_layouts();
 
     print("\n=== All XKB tests passed ===\n");
+}
+
+// Keymaps xkbcommon compiles for eleven layouts parse as valid: evdev 59
+// decodes to F1 on every one, and evdev 16 has a level-0 keysym on the Latin
+// ones. (The parser's keysym-name table has no Cyrillic_* or Hebrew names, so
+// ru's and il's letters decode to 0 while their named keys resolve.) Prints
+// SKIP when xkbcli is missing, and for a layout xkbcli itself rejects.
+test_parse_accepts_real_layouts :: () {
+    Layout :: struct { layout: string; variant: string; latin: bool; }
+    LAYOUTS :: Layout.[
+        .{ "us", "",        true  },
+        .{ "us", "dvorak",  true  },
+        .{ "us", "colemak", true  },
+        .{ "de", "",        true  },
+        .{ "fr", "",        true  },
+        .{ "fr", "bepo",    true  },
+        .{ "gb", "",        true  },
+        .{ "es", "",        true  },
+        .{ "ru", "",        false },
+        .{ "jp", "",        true  },
+        .{ "il", "",        false },
+    ];
+    XK_F1 :: 0xffbe;
+
+    for LAYOUTS {
+        name := ifx it.variant then tprint("%(%)", it.layout, it.variant) else it.layout;
+        args: [..] string;
+        args.allocator = temp;
+        array_add(*args, "xkbcli", "compile-keymap", "--layout", it.layout);
+        if it.variant  array_add(*args, "--variant", it.variant);
+
+        result, text := run_command(..args, capture_and_return_output = true);
+        if result.type == .FAILED_TO_LAUNCH {
+            print("  SKIP: xkbcli not found\n");
+            return;
+        }
+        if result.type != .EXITED || result.exit_code != 0 || text.count == 0 {
+            print("  SKIP: %\n", name);
+            continue;
+        }
+
+        keymap, ok, failure := Wayland.parse_xkb_keymap(text);
+        assert(ok, "xkbcommon's keymap for % was refused: %", name, failure);
+        f1 := Wayland.keymap_get_keysym(*keymap, 59, 0);
+        assert(f1 == XK_F1, "% decodes evdev 59 to 0x%, not F1", name, formatInt(f1, base = 16));
+        if it.latin {
+            letter := Wayland.keymap_get_keysym(*keymap, 16, 0);
+            assert(letter != 0, "% decodes evdev 16 to no keysym", name);
+        }
+    }
+
+    print("  PASS: test_parse_accepts_real_layouts\n");
 }

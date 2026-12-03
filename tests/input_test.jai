@@ -20,6 +20,7 @@ Socket  :: #import "Socket";
 #load "fixtures/xkb_sample_keymap.jai";
 #load "fixtures/receive_timeout.jai";
 #load "fixtures/write_only_memfd.jai";
+#load "fixtures/open_fds.jai";
 
 main :: () {
     print("=== Input Tests ===\n\n");
@@ -33,6 +34,9 @@ main :: () {
     test_pump_keymap_short_file_is_an_error();
     test_keyboards_info_short_keymap_is_an_error();
     test_pump_garbage_keymap_is_an_error();
+    test_keyboards_info_valid_garbage_valid_recovers();
+    test_pump_keymap_garbage_turns_decode_off_and_recovers();
+    test_pump_keymap_one_nul_byte_is_an_error();
 
     print("\n=== All input tests passed ===\n");
 }
@@ -292,7 +296,141 @@ test_pump_garbage_keymap_is_an_error :: () {
     print("  PASS: pump_garbage_keymap_is_an_error\n");
 }
 
+// Three keymap events in one acquisition, valid, garbage, valid: the refusal
+// logs one error naming the keyboard, and the keymap after it is accepted, so
+// the keyboard ends with a usable keymap. Every received fd is closed.
+test_keyboards_info_valid_garbage_valid_recovers :: () {
+    fd_baseline := count_open_fds();
+    garbage := garbage_keymap_bytes();
+
+    rec: Log_Recorder;
+    defer free_log_recorder(*rec);
+    kbs: [] Wayland.Keyboard_Info;
+    ctx := context;
+    ctx.logger      = record_log;
+    ctx.logger_data = *rec;
+    push_context ctx {
+        kbs = keyboards_info_from_fake_compositor(.XKB_V1, SAMPLE_KEYMAP, send_repeat_info = false,
+                                                  more_keymaps = .[garbage, SAMPLE_KEYMAP]);
+    }
+
+    assert(kbs.count == 1, "expected 1 keyboard, got %", kbs.count);
+    assert(kbs[0].keymap_valid, "a valid keymap after a garbage one was refused");
+    q := Wayland.keymap_get_keysym(*kbs[0].keymap, 16, 0);
+    assert(q == #char "q", "the last keymap does not decode evdev 16 to q, got 0x%", formatInt(q, base = 16));
+    assert(rec.errors.count == 1, "valid, garbage, valid logged % error(s)", rec.errors.count);
+    assert(contains(rec.errors[0], tprint("wl_keyboard %", KEYBOARD_ID)), "the error does not name the keyboard: %", rec.errors[0]);
+    assert(contains(rec.errors[0], "AB4H"), "the error does not quote the garbage's first bytes: %", rec.errors[0]);
+    assert(rec.warnings.count == 0, "valid, garbage, valid logged % warning(s)", rec.warnings.count);
+    assert(count_open_fds() == fd_baseline, "open fds after the acquisition: % -> %", fd_baseline, count_open_fds());
+
+    print("  PASS: keyboards_info_valid_garbage_valid_recovers\n");
+}
+
+// Mid-session, through the pump's keyboard handler: a garbage keymap turns
+// keysym decoding off (a key decodes to keysym 0 while its keycode still flows),
+// and the next valid keymap turns it back on.
+test_pump_keymap_garbage_turns_decode_off_and_recovers :: () {
+    fd_baseline := count_open_fds();
+    garbage := garbage_keymap_bytes();
+    garbage_fd := make_keymap_memfd(garbage);
+    restore_fd := make_keymap_memfd(SAMPLE_KEYMAP);
+
+    WS.wl_keymap_valid = true;
+    rec: Log_Recorder;
+    defer free_log_recorder(*rec);
+    ctx := context;
+    ctx.logger      = record_log;
+    ctx.logger_data = *rec;
+    push_context ctx {
+        send_keymap_event(garbage_fd, cast(u32) garbage.count);
+        assert(rec.errors.count == 1, "a garbage keymap logged % error(s)", rec.errors.count);
+        assert(!WS.wl_keymap_valid, "a garbage keymap left decoding on");
+        assert(send_key_and_decode(16) == 0, "a key decoded to a keysym after a garbage keymap");
+        assert(WS.provisional_input_events[0].key.keycode == 16, "the raw keycode did not keep flowing");
+
+        send_keymap_event(restore_fd, cast(u32) SAMPLE_KEYMAP.count);
+        assert(rec.errors.count == 1, "restoring a valid keymap logged another error");
+        assert(WS.wl_keymap_valid, "a valid keymap after a garbage one was refused");
+        assert(send_key_and_decode(16) == #char "q", "the restored keymap does not decode evdev 16 to q");
+    }
+    WS.wl_clear_input_events();
+
+    assert(rec.warnings.count == 0, "the sequence logged % warning(s)", rec.warnings.count);
+    assert(fcntl(garbage_fd, F_GETFD) == -1, "the garbage keymap fd (%) is still open", garbage_fd);
+    assert(fcntl(restore_fd, F_GETFD) == -1, "the restored keymap fd (%) is still open", restore_fd);
+    assert(count_open_fds() == fd_baseline, "open fds after the sequence: % -> %", fd_baseline, count_open_fds());
+
+    print("  PASS: pump_keymap_garbage_turns_decode_off_and_recovers\n");
+}
+
+// A keymap fd holding one NUL byte at an advertised size of 1 is empty text once
+// the terminator is stripped, which is not a keymap: one error, decoding off,
+// the fd closed.
+test_pump_keymap_one_nul_byte_is_an_error :: () {
+    fd_baseline := count_open_fds();
+    nul_byte: [1] u8;
+    nul_fd := make_keymap_memfd(string.{ count = 1, data = nul_byte.data });
+
+    WS.wl_keymap_valid = true;
+    rec: Log_Recorder;
+    defer free_log_recorder(*rec);
+    ctx := context;
+    ctx.logger      = record_log;
+    ctx.logger_data = *rec;
+    push_context ctx {
+        send_keymap_event(nul_fd, 1);
+    }
+
+    assert(rec.errors.count == 1, "a one-NUL-byte keymap logged % error(s)", rec.errors.count);
+    assert(rec.warnings.count == 0, "a one-NUL-byte keymap logged % warning(s)", rec.warnings.count);
+    assert(!WS.wl_keymap_valid, "a one-NUL-byte keymap left decoding on");
+    assert(fcntl(nul_fd, F_GETFD) == -1, "the keymap fd (%) is still open after the pump handled it", nul_fd);
+    assert(count_open_fds() == fd_baseline, "open fds after a one-NUL-byte keymap: % -> %", fd_baseline, count_open_fds());
+
+    print("  PASS: pump_keymap_one_nul_byte_is_an_error\n");
+}
+
 #scope_file
+
+// 64 bytes that are not a keymap: "AB4H" and then binary, the head of what a
+// desynced fd FIFO delivers. Temporary storage.
+garbage_keymap_bytes :: () -> string {
+    bytes := NewArray(64, u8,, temp);
+    memcpy(bytes.data, "AB4H".data, 4);
+    for 4..63  bytes[it] = cast,trunc(u8) it;
+    return string.{ count = bytes.count, data = bytes.data };
+}
+
+// A memfd holding text at its true size. The caller owns the fd.
+make_keymap_memfd :: (text: string) -> s32 {
+    fd := Wayland.memfd_create("input_test_keymap".data, 0);
+    assert(fd >= 0, "memfd_create failed, errno=%", errno());
+    written := write(fd, text.data, cast(u64) text.count);
+    assert(written == text.count, "write to memfd returned %", written);
+    return fd;
+}
+
+// Hands an XKB_V1 wl_keyboard.keymap event for fd to the pump's keyboard handler.
+send_keymap_event :: (fd: s32, size: u32) {
+    kev: Wayland.Wl_Keyboard_Event;
+    kev.kind   = .KEYMAP;
+    kev.keymap = .{ format = cast(u32) Wayland.Wl_Keyboard_Keymap_Format.XKB_V1, fd = cast(Wayland.Fd) fd, size = size };
+    WS.wl_handle_keyboard_event(kev);
+}
+
+// Hands a pressed wl_keyboard.key event for evdev key to the pump's keyboard
+// handler and returns the keysym it decoded. The event stays in
+// provisional_input_events for the caller to inspect.
+send_key_and_decode :: (key: u32) -> u32 {
+    kev: Wayland.Wl_Keyboard_Event;
+    kev.kind = .KEY;
+    kev.key  = .{ serial = 1, time = 100, key = key, state = cast(u32) Wayland.Wl_Keyboard_Key_State.PRESSED };
+    WS.wl_clear_input_events();
+    WS.wl_handle_keyboard_event(kev);
+    assert(WS.provisional_input_events.count == 1, "a key event queued % events", WS.provisional_input_events.count);
+    return WS.provisional_input_events[0].key.keysym;
+}
 
 KEYBOARD_ID : u32 : 7;
 SYNC_ID     : u32 : 8;
@@ -303,16 +441,19 @@ SYNC_ID     : u32 : 8;
 // the keyboard (id 7) with `format` and a memfd holding `keymap_text` (size =
 // `advertised_size`, or its byte count when that is -1), wl_keyboard.repeat_info
 // on the keyboard (rate 30, delay 400) if asked, and wl_callback.done on the sync
-// (id 8). get_keyboards_info allocates one keyboard id per capable seat and then
-// the sync id, so next_id = 7 with one seat gives exactly those two ids. Returns
-// the keyboards and the descriptor number the keymap fd was received on, so the
-// caller can check it was closed.
+// (id 8). Each of `more_keymaps` follows the first keymap as another XKB_V1
+// keymap event at its true size, before the repeat_info. get_keyboards_info
+// allocates one keyboard id per capable seat and then the sync id, so
+// next_id = 7 with one seat gives exactly those two ids. Returns the keyboards
+// and the descriptor number the first keymap fd was received on, so the caller
+// can check it was closed.
 keyboards_info_from_fake_compositor :: (format: Wayland.Wl_Keyboard_Keymap_Format, keymap_text: string,
-                                        send_repeat_info: bool, advertised_size: s64 = -1) -> [] Wayland.Keyboard_Info, s32 {
-    keymap_fd := Wayland.memfd_create("input_test".data, 0);
-    assert(keymap_fd >= 0, "memfd_create failed, errno=%", errno());
-    written := write(keymap_fd, keymap_text.data, cast(u64) keymap_text.count);
-    assert(written == keymap_text.count, "write to memfd returned %", written);
+                                        send_repeat_info: bool, advertised_size: s64 = -1,
+                                        more_keymaps: [] string = .[]) -> [] Wayland.Keyboard_Info, s32 {
+    keymap_fd := make_keymap_memfd(keymap_text);
+    more_fds: [..] s32;
+    more_fds.allocator = temp;
+    for more_keymaps  array_add(*more_fds, make_keymap_memfd(it));
 
     sv: [2] s32;
     rc := Socket.socketpair(Socket.AF_LOCAL, .STREAM, cast(Socket.IPPROTO) 0, *sv);
@@ -327,6 +468,14 @@ keyboards_info_from_fake_compositor :: (format: Wayland.Wl_Keyboard_Keymap_Forma
         size   = cast(u32) ifx advertised_size < 0 then keymap_text.count else advertised_size,
     };
     Wayland.marshal(*batch, KEYBOARD_ID, Wayland.WL_KEYBOARD_KEYMAP, *keymap);
+    for more_fds {
+        more := Wayland.Wl_Keyboard_Keymap_Args.{
+            format = cast(u32) Wayland.Wl_Keyboard_Keymap_Format.XKB_V1,
+            fd     = cast(Wayland.Fd) it,
+            size   = cast(u32) more_keymaps[it_index].count,
+        };
+        Wayland.marshal(*batch, KEYBOARD_ID, Wayland.WL_KEYBOARD_KEYMAP, *more);
+    }
     if send_repeat_info {
         repeat_info := Wayland.Wl_Keyboard_Repeat_Info_Args.{ rate = 30, delay = 400 };
         Wayland.marshal(*batch, KEYBOARD_ID, Wayland.WL_KEYBOARD_REPEAT_INFO, *repeat_info);
@@ -337,6 +486,7 @@ keyboards_info_from_fake_compositor :: (format: Wayland.Wl_Keyboard_Keymap_Forma
     sent := Wayland.wayland_send(*server, *batch);
     assert(sent, "wayland_send failed");
     close(keymap_fd);  // the kernel duplicated it into the stream
+    for more_fds  close(it);
 
     // The keymap fd is received onto the lowest free descriptor. Find that number
     // now so the caller can check afterwards that get_keyboards_info closed it.
