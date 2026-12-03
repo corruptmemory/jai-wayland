@@ -121,6 +121,7 @@ get_default_dmabuf_feedback :: (dmabuf: *Zwp_Linux_Dmabuf_V1) -> Dmabuf_Feedback
     destroy_batch: MessageBuilder;
     zwp_linux_dmabuf_feedback_v1_destroy(*destroy_batch, *feedback);
     wayland_send(*destroy_batch);
+    note_zombie(feedback.id, .DMABUF_FEEDBACK);
 
     return info, ok;
 }
@@ -143,6 +144,7 @@ get_surface_dmabuf_feedback :: (dmabuf: *Zwp_Linux_Dmabuf_V1, surface: *Wl_Surfa
     destroy_batch: MessageBuilder;
     zwp_linux_dmabuf_feedback_v1_destroy(*destroy_batch, *feedback);
     wayland_send(*destroy_batch);
+    note_zombie(feedback.id, .DMABUF_FEEDBACK);
 
     return info, ok;
 }

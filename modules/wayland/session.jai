@@ -3,6 +3,7 @@
 
 #import "Basic";
 #import "Pool";
+#import "POSIX";
 
 WaylandSession :: struct {
     pool: Pool;
@@ -23,6 +24,76 @@ WaylandSession :: struct {
     // Where a roundtrip drain sends a message that is neither its sync nor one of
     // its own objects (see route_foreign). Null in a bare session.
     foreign_handler: Foreign_Message_Handler;
+    // Destroyed objects whose late events can carry fds, oldest first (see
+    // note_zombie).
+    zombies: [MAX_ZOMBIES] Zombie;
+    zombie_count: s32;
+}
+
+// A zombie is an object the client has destroyed whose events can carry fds.
+// The compositor may have sent it events before reading the destroy, and those
+// still arrive. Their fds must be popped and closed: incoming fds ride a FIFO
+// apart from the bytes, so a skipped fd-bearing message leaves every later fd
+// consumer reading its predecessor's file. wl_display.delete_id, the
+// compositor's confirmation of the destroy, retires the zombie. Ids come from
+// the sequential allocate_id, so a zombie's id is not reused before then.
+Zombie_Kind :: enum u8 { DMABUF_FEEDBACK; DATA_SOURCE; }
+Zombie :: struct { id: u32; kind: Zombie_Kind; }
+MAX_ZOMBIES :: 32;
+
+// Records that the client destroyed object ID, whose KIND of events can carry
+// fds, so drain_zombie_message closes the fds of its late events. Call right
+// after sending the destroy request. A full table forgets its oldest entry,
+// with a warning.
+note_zombie :: (session: *WaylandSession, id: u32, kind: Zombie_Kind) {
+    if session.zombie_count == MAX_ZOMBIES {
+        log("Wayland: % destroyed objects await wl_display.delete_id; forgetting the oldest, %, so a late fd sent to it would be stranded",
+            MAX_ZOMBIES, session.zombies[0].id, flags = .WARNING);
+        retire_zombie(session, 0);
+    }
+    session.zombies[session.zombie_count] = .{ id = id, kind = kind };
+    session.zombie_count += 1;
+}
+
+note_zombie :: (id: u32, kind: Zombie_Kind) {
+    note_zombie(context.wayland_session, id, kind);
+}
+
+// Returns the index of object ID in SESSION's zombie table, or -1.
+find_zombie :: (session: *WaylandSession, id: u32) -> s32 {
+    for 0..session.zombie_count - 1  if session.zombies[it].id == id  return cast(s32) it;
+    return -1;
+}
+
+// Every reader of the session buffer calls this for each message before its own
+// handling. A wl_display.delete_id naming a zombie retires it and returns false:
+// the message is still the reader's. A message addressed to a zombie is decoded
+// by the zombie's kind, which pops its fds from session.recv, those fds are
+// closed, and it returns true: the reader skips the message. Anything else
+// returns false.
+drain_zombie_message :: (session: *WaylandSession, header: *WaylandMessageHeader) -> bool {
+    if session.zombie_count == 0  return false;
+
+    if header.object_id == 1 && header.opcode == WL_DISPLAY_DELETE_ID {
+        index := find_zombie(session, read_u32(header.payload));
+        if index >= 0  retire_zombie(session, index);
+        return false;
+    }
+
+    index := find_zombie(session, header.object_id);
+    if index < 0  return false;
+
+    if session.zombies[index].kind == {
+      case .DMABUF_FEEDBACK;
+        event: Zwp_Linux_Dmabuf_Feedback_V1_Event;
+        unmarshal_event(*event, header.opcode, header.payload, *session.recv);
+        if event.kind == .FORMAT_TABLE  close(cast(s32) event.format_table.fd);
+      case .DATA_SOURCE;
+        event: Wl_Data_Source_Event;
+        unmarshal_event(*event, header.opcode, header.payload, *session.recv);
+        if event.kind == .SEND  close(cast(s32) event.send.fd);
+    }
+    return true;
 }
 
 #add_context wayland_session: *WaylandSession;
@@ -106,6 +177,8 @@ for_expansion :: (session: *WaylandSession, body: Code, flags: For_Flags) #expan
                 ping_batch: MessageBuilder;
                 xdg_wm_base_pong(*ping_batch, *session.wm_base, serial);
                 wayland_send(*session.conn, *ping_batch);
+            } else if drain_zombie_message(session, *header) {
+                // A late event to an object this client destroyed; its fds are closed.
             } else {
                 `it := header;
                 `it_index := 0;
@@ -201,4 +274,13 @@ cache_alloc :: inline (cache: *Id_Cache) -> u32 {
 // session's own receive buffer (`for session()`), never here.
 wayland_send :: inline (batch: *MessageBuilder) -> bool {
     return wayland_send(*context.wayland_session.conn, batch);
+}
+
+#scope_file
+
+// Removes zombie INDEX, shifting the later ones down so the table stays in
+// destroy order and index 0 is always the oldest.
+retire_zombie :: (session: *WaylandSession, index: s32) {
+    for index..session.zombie_count - 2  session.zombies[it] = session.zombies[it + 1];
+    session.zombie_count -= 1;
 }

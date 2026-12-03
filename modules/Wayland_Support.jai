@@ -2371,13 +2371,16 @@ wl_clipboard_empty :: () {
     wl_clipboard_release_source();
 }
 
-// Destroy our data source (if any) and free its served text.
+// Destroy our data source (if any) and free its served text. A paste request
+// the compositor sent before reading the destroy arrives as a send to a zombie,
+// whose fd the session closes (the paster reads an empty selection).
 wl_clipboard_release_source :: () {
     if wl_clipboard_source != 0 {
         source := Wl.Wl_Data_Source.{ id = wl_clipboard_source };
         b: Wl.MessageBuilder;
         Wl.wl_data_source_destroy(*b, *source);
         Wl.wayland_send(*b);
+        Wl.note_zombie(wl_clipboard_source, .DATA_SOURCE);
         wl_clipboard_source = 0;
     }
     if wl_clipboard_source_text.data != null {
@@ -2490,6 +2493,8 @@ wl_pump :: (blocking: bool) {
             ping_batch: Wl.MessageBuilder;
             Wl.xdg_wm_base_pong(*ping_batch, *session.wm_base, serial);
             Wl.wayland_send(*session.conn, *ping_batch);
+        } else if Wl.drain_zombie_message(session, *header) {
+            // A late event to an object this client destroyed; its fds are closed.
         } else {
             _, done = wl_route_message(*header);
         }
@@ -2508,10 +2513,13 @@ wl_pump :: (blocking: bool) {
 // the pump would handle it.
 //
 // It reads header.payload and POPS the fds of every message it routes, keeping
-// the in_fds FIFO in step. A message no record owns is dropped WITHOUT popping,
-// so an fd-bearing event for an object nothing tracks any more (a feedback
-// object destroyed right after its drain) still strands its fd; fixing that
-// needs a per-object interface registry. It NEVER consumes message bytes (the
+// the in_fds FIFO in step. A late event to an object this client destroyed
+// never gets here: both readers of the session buffer (wl_pump and the
+// `for session()` expansion) drain it first as a zombie (Wl.drain_zombie_message),
+// closing its fds. Any other message no record owns is dropped without popping;
+// the live objects whose events carry fds (keyboards, our clipboard source) have
+// records here, and a dmabuf feedback's own drain decodes it while it lives. It
+// NEVER consumes message bytes (the
 // caller's defer does) and NEVER starts a roundtrip or reads the socket: no
 // `for session()` helper, no wayland_receive, no wl_pump, here or in any handler
 // it calls, because it runs from inside those drains.
